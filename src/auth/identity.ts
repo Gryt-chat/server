@@ -269,7 +269,17 @@ function assertPublicP256Jwk(value: unknown): JWK {
   if (typeof jwk.d === "string") {
     throw new Error("Certificate jwk contains private key material");
   }
+  if (!isCanonicalCoordinate(jwk.x) || !isCanonicalCoordinate(jwk.y)) {
+    throw new Error("Certificate jwk coordinates must be unpadded base64url, 32 bytes each");
+  }
   return value as JWK;
+}
+
+// The thumbprint hashes the text, and Node decodes padded or otherwise loose base64url to the same key.
+function isCanonicalCoordinate(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const bytes = Buffer.from(value, "base64url");
+  return bytes.length === 32 && bytes.toString("base64url") === value;
 }
 
 /** The `sub` is computed from the key and the payload's ignored, or anybody

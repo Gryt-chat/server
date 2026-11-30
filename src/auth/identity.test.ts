@@ -131,6 +131,14 @@ describe("self-signed certificates", () => {
     await assert.rejects(() => verifyCertificate(jwt), /private key material/i);
   });
 
+  it("rejects a coordinate spelled with padding", async () => {
+    const { privateKey, publicJwk } = await makeKeyPair();
+    const padded = { ...publicJwk, x: `${publicJwk.x}=` };
+    const { jwt } = await makeSelfSignedCert({ jwkOverride: padded, signWith: privateKey });
+
+    await assert.rejects(() => verifyCertificate(jwt), /base64url/);
+  });
+
   it("rejects a curve it does not expect", async () => {
     const { publicKey } = await generateKeyPair("ES384", { extractable: true });
     const p384 = await exportJWK(publicKey);
