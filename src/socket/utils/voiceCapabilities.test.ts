@@ -9,7 +9,8 @@ import { upsertServerChannel } from "../../db/sqlite/channels";
 import { createPermissionScope, replacePermissionRules, setChannelPermissionScope } from "../../db/sqlite/channelScopes";
 import { createRoleDefinition } from "../../db/sqlite/roleDefinitions";
 import { createServerConfigIfNotExists, setServerRole } from "../../db/sqlite/servers";
-import { upsertUser } from "../../db/sqlite/users";
+import { setUserModerationState, upsertUser } from "../../db/sqlite/users";
+import { announceMute } from "../../moderation/timeout";
 import { resetChannelPermissionCache } from "../../services/channelPermissions";
 import type { Clients } from "../../types";
 import { generateAccessToken } from "../../utils/jwt";
@@ -82,6 +83,7 @@ after(() => {
 
 beforeEach(async () => {
   await deny();
+  await setUserModerationState(member.serverUserId, { muted: false });
   sent = [];
   clientsInfo = {
     "sock-member": {
@@ -158,6 +160,30 @@ describe("pushing voice capabilities to the SFU", () => {
     await pushVoiceCapabilities();
     assert.ok(!sent[0].capabilities.includes("speak"));
     assert.equal(clientsInfo["sock-member"].isMuted, true);
+  });
+
+  // GRYT-2567: a server mute binds at the SFU, not only in a client that cooperates.
+  it("takes speak away while server-muted and gives it back on unmute", async () => {
+    const socket = { emit() { return true; } };
+    const io = { sockets: { sockets: new Map([["sock-member", socket]]) } };
+    const mute = async (muted: boolean) => {
+      await setUserModerationState(member.serverUserId, { muted });
+      const before = sent.length;
+      announceMute({ io: io as never, clientsInfo, sfuClient: null, serverId: SERVER, serverUserId: member.serverUserId, muted, until: null });
+      for (let waited = 0; sent.length === before && waited < 2000; waited += 20) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return sent.at(-1)!;
+    };
+
+    const muted = await mute(true);
+    assert.equal(muted.roomId, ROOM);
+    assert.ok(!muted.capabilities.includes("speak"));
+    assert.ok(muted.capabilities.includes("share_video"), "only speak goes");
+    assert.equal(clientsInfo["sock-member"].isMuted, false, "the member's own mute is theirs, not the server's");
+
+    assert.ok((await mute(false)).capabilities.includes("speak"));
+    assert.equal(clientsInfo["sock-member"].isMuted, false);
   });
 
   it("takes share_screen away and ends the share in the member list", async () => {

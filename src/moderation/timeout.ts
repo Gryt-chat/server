@@ -4,6 +4,7 @@ import type { Server } from "socket.io";
 import { effectiveModerationState, getUserByServerId } from "../db";
 import type { SFUClient } from "../sfu/client";
 import { broadcastMemberList, syncAllClients } from "../socket/utils/clients";
+import { pushVoiceCapabilitiesFor } from "../socket/utils/voiceCapabilities";
 import { sfuRoomId } from "../socket/utils/voiceRooms";
 import type { Clients } from "../types";
 
@@ -55,6 +56,9 @@ export function announceMute(a: MuteAnnouncement): void {
       ...(a.reason ? { reason: a.reason } : {}),
     });
     pushSfuAudioState(a.sfuClient, a.serverId, ci);
+    if (ci.hasJoinedChannel && ci.voiceChannelId) {
+      void pushVoiceCapabilitiesFor(sfuRoomId(a.serverId, ci.voiceChannelId), a.serverUserId);
+    }
   }
   scheduleLift(a);
 }
