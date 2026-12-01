@@ -543,6 +543,18 @@ describe("KeyPackages", () => {
     for (let n = 0; n < 25; n++) replies.push(await i.call("mls:keypackages:claim", { conversationId: conv, deviceId: deviceIdFor("ida-1") }));
     assert.ok(replies.some((r) => r.error === "rate_limited"));
   });
+
+  it("let a link claim your own new device for 50 DMs at once", async () => {
+    const k = await connect("Kai");
+    const l = await connect("Liv");
+    const conv = (await openDirectConversation(k.serverUserId, l.serverUserId)).conversation_id;
+    await publish(k, await makeDevice("kai-1", 1));
+    await publish(k, await makeDevice("kai-2", 1), true);
+    const devices = [{ serverUserId: k.serverUserId, deviceId: deviceIdFor("kai-2") }];
+    const replies = await Promise.all(Array.from({ length: 50 }, () => k.call("mls:keypackages:claim", { conversationId: conv, deviceId: deviceIdFor("kai-1"), devices })));
+    assert.deepEqual(replies.filter((r) => !r.ok), []);
+    assert.equal((replies[0].keyPackages as unknown[]).length, 1);
+  });
 });
 
 describe("a DM over MLS", () => {
