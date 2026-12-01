@@ -151,6 +151,8 @@ export interface ParsedHandshake {
   addedRefs: string[];
   /** Proposals a commit names by reference; their Adds were checked on arrival. */
   referencedProposals: number;
+  /** By-value proposals in a commit that aren't Adds: removes, updates and the rest. */
+  otherProposals: number;
   /** An external commit's joining device, from the certificate in its path (GRYT-1859). */
   joinerDeviceId?: string;
   joinerPersonKey?: string;
@@ -171,7 +173,7 @@ export async function parseGroupMessage(
     if (pm.contentType !== "application") {
       return refuse("must_be_public", "Commits and proposals have to be sent as PublicMessage.");
     }
-    return { ok: true, kind: "application", groupId: hex(pm.groupId), epoch: Number(pm.epoch), addedRefs: [], referencedProposals: 0 };
+    return { ok: true, kind: "application", groupId: hex(pm.groupId), epoch: Number(pm.epoch), addedRefs: [], referencedProposals: 0, otherProposals: 0 };
   }
 
   if (msg.wireformat !== "mls_public_message") return refuse("invalid_message", "That isn't a group message.");
@@ -185,16 +187,18 @@ export async function parseGroupMessage(
   if (content.contentType === "proposal") {
     const p = content.proposal;
     const addedRefs = p.proposalType === "add" ? [await keyPackageRef(p.add.keyPackage)] : [];
-    return { ok: true, kind: "proposal", ...base, addedRefs, referencedProposals: 0 };
+    return { ok: true, kind: "proposal", ...base, addedRefs, referencedProposals: 0, otherProposals: addedRefs.length ? 0 : 1 };
   }
   if (content.contentType === "commit") {
     const addedRefs: string[] = [];
     let referencedProposals = 0;
+    let otherProposals = 0;
     for (const entry of content.commit.proposals) {
       if (entry.proposalOrRefType === "reference") referencedProposals += 1;
       else if (entry.proposal.proposalType === "add") addedRefs.push(await keyPackageRef(entry.proposal.add.keyPackage));
+      else otherProposals += 1;
     }
-    if (!external) return { ok: true, kind: "commit", ...base, addedRefs, referencedProposals };
+    if (!external) return { ok: true, kind: "commit", ...base, addedRefs, referencedProposals, otherProposals };
     // A device joining by itself brings only itself: its certificate says which device that is.
     const leaf = content.commit.path?.leafNode;
     const certificate = leaf?.credential.credentialType === "basic" ? readDeviceCertificate(leaf.credential.identity) : null;
@@ -205,7 +209,7 @@ export async function parseGroupMessage(
       return refuse("invalid_device_certificate", "That joining device's certificate is for another leaf key.");
     }
     return {
-      ok: true, kind: "commit", ...base, addedRefs, referencedProposals,
+      ok: true, kind: "commit", ...base, addedRefs, referencedProposals, otherProposals,
       joinerDeviceId: certificate.deviceId, joinerPersonKey: hex(certificate.personPublicKey),
     };
   }

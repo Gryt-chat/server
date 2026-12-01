@@ -101,6 +101,10 @@ const RL_PUBLISH: RateLimitRule = { limit: 10, windowMs: 60_000, scorePerAction:
 /** Every claim uses up somebody else's packages, so it is the one to hold back. */
 const RL_CLAIM: RateLimitRule = { limit: 20, windowMs: 60_000, scorePerAction: 1, maxScore: 10, scoreDecayMs: 3000 };
 const RL_COMMIT: RateLimitRule = { limit: 30, windowMs: 60_000, scorePerAction: 1, maxScore: 15, scoreDecayMs: 2000 };
+/** Linking a device adds it to every DM at once (20 at a time), and spends only your own packages. */
+const RL_OWN_DEVICE: RateLimitRule = { limit: 120, windowMs: 60_000, scorePerAction: 1, maxScore: 60, scoreDecayMs: 1000 };
+/** Every commit is followed by one, so it needs at least the commits' room. */
+const RL_GROUP_INFO: RateLimitRule = { limit: 120, windowMs: 60_000, scorePerAction: 1, maxScore: 60, scoreDecayMs: 1000 };
 /** chat:send's numbers, under its own key so MLS and sealed sends don't share one budget. */
 const RL_SEND: RateLimitRule = { limit: 20, windowMs: 10_000, banMs: 30_000, scorePerAction: 1, maxScore: 10, scoreDecayMs: 2000 };
 /** Each request has the members' apps claim a package and commit. */
@@ -160,17 +164,19 @@ export function registerMlsHandlers(ctx: HandlerContext): EventHandlerMap {
   }
 
   /* Rate limit, then the token. Null once the refusal has gone back through the ack. */
+  function limited(event: string, rule: RateLimitRule, ack: Ack): boolean {
+    const rl = checkRateLimit(event, clientsInfo[clientId]?.serverUserId, getClientIp(), rule);
+    if (!rl.allowed) ack(fail("rate_limited", `Too fast. Wait ${Math.ceil((rl.retryAfterMs || 0) / 1000)}s.`, { retryAfterMs: rl.retryAfterMs }));
+    return !rl.allowed;
+  }
+
   async function begin(
     event: string,
     rule: RateLimitRule,
     payload: { accessToken?: string } | undefined,
     ack: Ack,
   ): Promise<AuthResult | null> {
-    const rl = checkRateLimit(event, clientsInfo[clientId]?.serverUserId, getClientIp(), rule);
-    if (!rl.allowed) {
-      ack(fail("rate_limited", `Too fast. Wait ${Math.ceil((rl.retryAfterMs || 0) / 1000)}s.`, { retryAfterMs: rl.retryAfterMs }));
-      return null;
-    }
+    if (limited(event, rule, ack)) return null;
     if (!payload || typeof payload !== "object") {
       ack(fail("invalid_payload", "Invalid payload"));
       return null;
@@ -455,7 +461,9 @@ export function registerMlsHandlers(ctx: HandlerContext): EventHandlerMap {
     ) => {
       ack = typeof ack === "function" ? ack : () => {};
       try {
-        const auth = await begin("mls:keypackages:claim", RL_CLAIM, payload, ack);
+        const me = clientsInfo[clientId]?.serverUserId;
+        const own = !!me && Array.isArray(payload?.devices) && payload.devices.length > 0 && payload.devices.every((d) => d?.serverUserId === me);
+        const auth = await begin(own ? "mls:keypackages:claim:own" : "mls:keypackages:claim", own ? RL_OWN_DEVICE : RL_CLAIM, payload, ack);
         if (!auth || !ownDevice(auth, payload.deviceId, ack)) return;
         const self = auth.tokenPayload.serverUserId;
         const memberIds = await dmOf(payload.conversationId, self, ack);
@@ -585,7 +593,8 @@ export function registerMlsHandlers(ctx: HandlerContext): EventHandlerMap {
     ) => {
       ack = typeof ack === "function" ? ack : () => {};
       try {
-        const auth = await begin("mls:commit", RL_COMMIT, payload, ack);
+        // Under the own-device budget until it's parsed; anything but adding your own devices pays RL_COMMIT too.
+        const auth = await begin("mls:commit:any", RL_OWN_DEVICE, payload, ack);
         if (!auth || !ownDevice(auth, payload.deviceId, ack)) return;
         const self = auth.tokenPayload.serverUserId;
         const memberIds = await dmOf(payload.conversationId, self, ack);
@@ -616,10 +625,13 @@ export function registerMlsHandlers(ctx: HandlerContext): EventHandlerMap {
           ack(fail("wrong_group", "That commit is for another group.", { group: groupView(group) }));
           return;
         }
-        if (!memberDevicesFor(parsed.addedRefs, memberIds)) {
+        const added = memberDevicesFor(parsed.addedRefs, memberIds);
+        if (!added) {
           ack(fail("not_a_member_device", "A commit here can only add devices of people in the conversation."));
           return;
         }
+        const ownAdd = added.length > 0 && added.every((d) => d.serverUserId === self) && parsed.otherProposals === 0 && parsed.referencedProposals === 0;
+        if (!ownAdd && limited("mls:commit", RL_COMMIT, ack)) return;
         if (parsed.joinerDeviceId !== undefined && (parsed.joinerDeviceId !== payload.deviceId || welcome)) {
           ack(fail("not_own_device", "A device joining by itself can only bring itself in, and makes no Welcome."));
           return;
@@ -937,7 +949,7 @@ export function registerMlsHandlers(ctx: HandlerContext): EventHandlerMap {
     "mls:groupinfo:put": async (payload: { accessToken: string; conversationId: string; deviceId: string; groupInfo: unknown }, ack: Ack) => {
       ack = typeof ack === "function" ? ack : () => {};
       try {
-        const auth = await begin("mls:commit", RL_COMMIT, payload, ack);
+        const auth = await begin("mls:groupinfo:put", RL_GROUP_INFO, payload, ack);
         if (!auth || !ownDevice(auth, payload.deviceId, ack)) return;
         const memberIds = await dmOf(payload.conversationId, auth.tokenPayload.serverUserId, ack);
         if (!memberIds) return;
