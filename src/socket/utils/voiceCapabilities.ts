@@ -3,7 +3,7 @@ import type { Server } from "socket.io";
 
 import { mayInChannel } from "../../services/channelPermissions";
 import { CAP_SHARE_SCREEN, CAP_SHARE_VIDEO, CAP_SPEAK, CAP_VIDEO_CHECKED } from "../../sfu/clientToken";
-import { getServerConfig } from "../../db";
+import { effectiveModerationState, getServerConfig, getUserByServerId } from "../../db";
 import { effectiveVideoCeiling, videoCeilingCapability } from "../../settings/videoCeiling";
 import type { Clients } from "../../types";
 import { syncAllClients } from "./clients";
@@ -17,7 +17,9 @@ export async function voiceCapabilities(
 ): Promise<string[]> {
   const may = (permission: "speak" | "share_video" | "share_screen") =>
     mayInChannel(channelId, serverUserId, permission, grytUserId);
-  const capabilities: string[] = (await may("speak")) ? [CAP_SPEAK] : [];
+  const user = serverUserId ? await getUserByServerId(serverUserId) : null;
+  const serverMuted = !!user && effectiveModerationState(user).isServerMuted;
+  const capabilities: string[] = !serverMuted && (await may("speak")) ? [CAP_SPEAK] : [];
   // A client can skip announcing a camera or share. It cannot skip the SFU.
   capabilities.push(CAP_VIDEO_CHECKED);
   if (await may("share_video")) capabilities.push(CAP_SHARE_VIDEO);
@@ -129,7 +131,8 @@ export function turnOffWhatWasTaken(
       ci.screenShareAudioStreamID = "";
       changed = true;
     }
-    if (!capabilities.includes(CAP_SPEAK) && !ci.isMuted) {
+    // A server mute is shown as one; flipping the member's own mute would outlast the unmute.
+    if (!capabilities.includes(CAP_SPEAK) && !ci.isMuted && !ci.isServerMuted) {
       ci.isMuted = true;
       changed = true;
     }
