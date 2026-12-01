@@ -97,7 +97,8 @@ const MAX_LOG_PAGE = MAX_BINARY_PARTS;
 const MAX_CLAIM_DEVICES = MAX_BINARY_PARTS - 1;
 const MAX_SYNC_WELCOMES = MAX_BINARY_PARTS - 1;
 
-const RL_PUBLISH: RateLimitRule = { limit: 10, windowMs: 60_000, scorePerAction: 1, maxScore: 10, scoreDecayMs: 6000 };
+/** A new device tops up after each of a link's Welcomes; a device stores 20 unclaimed at most, so the burst can't pile up. */
+const RL_PUBLISH: RateLimitRule = { limit: 100, windowMs: 60_000, scorePerAction: 1, maxScore: 80, scoreDecayMs: 6000 };
 /** Every claim uses up somebody else's packages, so it is the one to hold back. */
 const RL_CLAIM: RateLimitRule = { limit: 20, windowMs: 60_000, scorePerAction: 1, maxScore: 10, scoreDecayMs: 3000 };
 const RL_COMMIT: RateLimitRule = { limit: 30, windowMs: 60_000, scorePerAction: 1, maxScore: 15, scoreDecayMs: 2000 };
@@ -109,7 +110,8 @@ const RL_GROUP_INFO: RateLimitRule = { limit: 120, windowMs: 60_000, scorePerAct
 const RL_SEND: RateLimitRule = { limit: 20, windowMs: 10_000, banMs: 30_000, scorePerAction: 1, maxScore: 10, scoreDecayMs: 2000 };
 /** Each request has the members' apps claim a package and commit. */
 const RL_ADD_REQUEST: RateLimitRule = { limit: 10, windowMs: 60_000, scorePerAction: 1, maxScore: 5, scoreDecayMs: 6000 };
-const RL_READ: RateLimitRule = { limit: 120, windowMs: 60_000, scorePerAction: 0.2, maxScore: 20, scoreDecayMs: 500 };
+/** A 50-DM link reads about 200 times in a few seconds across both devices: log pages, syncs and Welcome acks. */
+const RL_READ: RateLimitRule = { limit: 300, windowMs: 60_000, scorePerAction: 0.2, maxScore: 60, scoreDecayMs: 500 };
 
 const fail = (error: string, message: string, extra: Record<string, unknown> = {}): Reply => ({
   ok: false,
