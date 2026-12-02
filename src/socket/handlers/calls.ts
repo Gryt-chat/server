@@ -227,6 +227,7 @@ export function endRingsFor(
   };
 
   if ("conversationId" in options) {
+    if (!getRing(options.conversationId)?.toServerUserIds.includes(options.answeredBy)) return;
     const ring = endRing(options.conversationId);
     if (ring) tell(ring, "answered", options.answeredBy);
     return;
