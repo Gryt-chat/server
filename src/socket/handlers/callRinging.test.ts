@@ -327,6 +327,16 @@ describe("stopping a ring", () => {
     assert.equal(getRing(pairId), null);
   });
 
+  it("is not answered by the caller joining their own call", async () => {
+    await ring(alice, pairId);
+    bob.clear();
+
+    endRingsFor(io, clientsInfo, { conversationId: pairId, answeredBy: alice.serverUserId });
+
+    assert.equal(bob.received("call:withdrawn").length, 0);
+    assert.ok(getRing(pairId));
+  });
+
   it("tells the caller when it is declined", async () => {
     await ring(alice, pairId);
     alice.clear();
