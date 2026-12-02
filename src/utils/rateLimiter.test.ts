@@ -55,7 +55,22 @@ describe("score-based retryAfterMs", () => {
 
   it("is shorter than the time for the score to reach zero", () => {
     const wait = refuse("t:score:short", RULES["whole points"], 0);
-    assert.equal(wait, 4000);
+    assert.equal(wait, 2000);
+  });
+
+  it("lets callers retrying together through in turn, since a refusal adds nothing", () => {
+    const rule = { limit: 1000, windowMs: 60_000, scorePerAction: 1, maxScore: 60, scoreDecayMs: 1000 };
+    refuse("t:score:together", rule, 0);
+    const callers = Array.from({ length: 3 }, () => ({ at: 1_000_000, tries: 0, through: false }));
+    for (let left = callers; (left = callers.filter((c) => !c.through && c.tries < 5)).length > 0; ) {
+      const c = left.reduce((a, b) => (b.at < a.at ? b : a));
+      mock.timers.setTime(c.at);
+      const r = checkRateLimit("t:score:together", "u1", "203.0.113.7", rule);
+      c.tries++;
+      c.through = r.allowed;
+      c.at += r.retryAfterMs ?? 0;
+    }
+    assert.deepEqual(callers.map((c) => c.through), [true, true, true]);
   });
 
   it("reports the time to zero when one action alone is over the limit", () => {

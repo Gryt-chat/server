@@ -29,7 +29,7 @@ interface ScoreData {
     with the same arithmetic check() uses so float rounding can't disagree. */
 function decayStepsUntilAllowed(score: number, scorePerAction: number, maxScore: number): number {
 	const passes = (steps: number) => Math.max(0, score - steps) + scorePerAction <= maxScore;
-	if (scorePerAction > maxScore) return Math.ceil(score);
+	if (scorePerAction > maxScore) return Math.ceil(score + scorePerAction);
 	let steps = Math.max(0, Math.floor(score + scorePerAction - maxScore));
 	while (!passes(steps)) steps++;
 	return steps;
@@ -99,6 +99,7 @@ class SlidingWindowLimiter {
 		}
 
 		// Score-based limiting (if enabled)
+		let scored: ScoreData | undefined;
 		if (effective.maxScore && effective.scorePerAction) {
 			const scoreData = this.scores.get(k);
 			const scorePerAction = effective.scorePerAction;
@@ -113,14 +114,8 @@ class SlidingWindowLimiter {
 				currentScore = Math.max(0, scoreData.score - decayAmount);
 			}
 
-			// Add score for this action
-			currentScore += scorePerAction;
-
-			// Update score data
-			this.scores.set(k, { score: currentScore, lastUpdate: now });
-
-			// Check if score exceeds limit
-			if (currentScore > maxScore) {
+			// A refused call adds nothing, or callers retrying together keep each other out.
+			if (currentScore + scorePerAction > maxScore) {
 				if (effective.banMs && !this.bans.has(k)) {
 					this.bans.set(k, now + effective.banMs);
 					consola.warn("🚫 Rate limit ban applied (score-based)", { ...this.banSubject(parts), score: currentScore, maxScore, banMs: effective.banMs });
@@ -135,8 +130,7 @@ class SlidingWindowLimiter {
 					maxScore
 				};
 			}
-
-			// Score-based limiting passed, but still check traditional window-based limiting
+			scored = { score: currentScore + scorePerAction, lastUpdate: now };
 		}
 
 		// Traditional sliding window limiting
@@ -161,6 +155,7 @@ class SlidingWindowLimiter {
 		}
 
 		q.push(now);
+		if (scored) this.scores.set(k, scored);
 		return { allowed: true };
 	}
 }
