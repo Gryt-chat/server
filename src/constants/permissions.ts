@@ -18,6 +18,9 @@ export const PERMISSIONS = [
   "delete_own_messages",
   "attach_files",
   "add_reactions",
+  /** Pick emojis from other servers. Client-side, like link previews, and only
+      while `server_config.external_emojis` is on. */
+  "use_external_emojis",
   /** Channel-scoped for messages; `user:report` asks for it at server scope. */
   "report_messages",
   /** Unfurl links. Reader-side: the displaying client fetches the preview. */
@@ -182,6 +185,7 @@ const MEMBER_PERMISSIONS = [
   "delete_own_messages",
   "attach_files",
   "add_reactions",
+  "use_external_emojis",
   "join_voice",
   "speak",
   "share_video",
@@ -273,7 +277,7 @@ export interface PermissionBackfill {
 }
 
 /** Bump this when adding a batch, and give the new entries the new number. */
-export const PERMISSION_SCHEMA_VERSION = 11;
+export const PERMISSION_SCHEMA_VERSION = 12;
 
 export const PERMISSION_BACKFILLS: readonly PermissionBackfill[] = [
   // Had no gate before: anybody admitted to the server could do all four.
@@ -319,6 +323,9 @@ export const PERMISSION_BACKFILLS: readonly PermissionBackfill[] = [
 
   // GRYT-2005. Owner-only to begin with, like `manage_bots`.
   { version: 11, permission: "view_diagnostics", grantedWith: "manage_server" },
+
+  // GRYT-2650. With only the server switch, anyone who could post could use them.
+  { version: 12, permission: "use_external_emojis", grantedWith: "send_messages" },
 ];
 
 /** Pure: getting this wrong is a silent privilege change in either direction. */
