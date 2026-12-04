@@ -196,6 +196,11 @@ describe("what the backfill will and will not do", () => {
     // A role kept out of DMs stays out of groups.
     assert.deepEqual(backfillFor(["send_messages", "read_messages"], 7, 8), []);
   });
+
+  it("hands external emojis to whoever could already post", () => {
+    assert.deepEqual(backfillFor(["send_messages"], 11, 12), ["use_external_emojis"]);
+    assert.deepEqual(backfillFor(["read_messages"], 11, 12), []);
+  });
 });
 
 describe("Mention everyone on upgrade (GRYT-1455)", () => {
