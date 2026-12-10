@@ -109,6 +109,13 @@ export function setupSFUSync(io: Server, sfuClient: SFUClient): void {
       if (stashed) sfuClient.requestSync();
     },
 
+    onConnectionClosed() {
+      // A restarted SFU syncs back empty, which would take the whole call out before the apps rejoin.
+      for (const ci of Object.values(clientsInfo)) {
+        if (ci.hasJoinedChannel) beginVoiceRecoveryGrace(ci.serverUserId);
+      }
+    },
+
     onSyncResponse(rooms: SFUSyncRoom[]) {
       const sfuUsers = new Set<string>();
       const userToChannelId = new Map<string, string>();
