@@ -54,6 +54,8 @@ interface FakeSfu {
   leave(roomId: string, userId: string): void;
   /** A sync_response now, rather than on the SFU client's two-second timer. */
   sync(): void;
+  /** The process restarts: every room is gone and the control socket drops. */
+  restart(): void;
   close(): Promise<void>;
 }
 
@@ -128,6 +130,10 @@ async function startFakeSfu(): Promise<FakeSfu> {
     },
     leave,
     sync,
+    restart() {
+      rooms.clear();
+      control?.close();
+    },
     close: () => new Promise((resolve) => wss.close(() => resolve())),
   };
 }
@@ -435,6 +441,36 @@ describe("a signalling blip", () => {
 
     await waitFor(() => shownIn(watcher, alice) === "voice", "Alice in voice");
     assert.equal(receivedSince(back, 0, "voice:room:leave").length, 0);
+    assert.equal(receivedSince(watcher, mark, "voice:peer:left").length, 0);
+  });
+});
+
+describe("an SFU restart", () => {
+  it("keeps the call while the apps reconnect their media", async () => {
+    const watcher = await connect(bob);
+    await joinVoice(watcher, "voice", "stream-bob");
+    const laptop = await connect(alice);
+    await joinVoice(laptop, "voice", "stream-alice");
+
+    const mark = watcher.received.length;
+    h.sfu.restart();
+    await waitFor(() => !h.sfuClient.isConnected(), "the SFU client to see the drop");
+    await h.sfuClient.connect();
+    await syncNow();
+
+    assert.equal(shownIn(watcher, alice), "voice");
+    assert.equal(shownIn(watcher, bob), "voice");
+    for (const [member, stream] of [[watcher, "stream-bob-2"], [laptop, "stream-alice-2"]] as const) {
+      const answer = await requestRoom(member, "voice");
+      assert.equal(answer.event, "voice:room:granted", JSON.stringify(answer.payload));
+      h.sfu.join(room("voice"), member.account.serverUserId);
+      announce(member, stream);
+    }
+    await syncNow();
+
+    assert.equal(shownIn(watcher, alice), "voice");
+    assert.equal(receivedSince(laptop, 0, "voice:room:leave").length, 0);
+    assert.equal(receivedSince(watcher, 0, "voice:room:leave").length, 0);
     assert.equal(receivedSince(watcher, mark, "voice:peer:left").length, 0);
   });
 });

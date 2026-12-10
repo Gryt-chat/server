@@ -21,6 +21,7 @@ export interface SFUEventCallbacks {
   onPeerJoined?: (event: SFUPeerEvent) => void;
   onPeerLeft?: (event: SFUPeerEvent) => void;
   onSyncResponse?: (rooms: SFUSyncRoom[]) => void;
+  onConnectionClosed?: () => void;
 }
 
 export class SFUClient {
@@ -121,6 +122,7 @@ export class SFUClient {
           this.ws = null;
           this.connectionHealth.isHealthy = false;
           this.roomManager.onConnectionClosed();
+          if (this.shouldReconnect) this.callbacks.onConnectionClosed?.();
           this.scheduleReconnect();
         });
 
