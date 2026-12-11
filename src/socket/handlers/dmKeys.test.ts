@@ -349,3 +349,43 @@ describe("device approval prompts", () => {
     assert.deepEqual(await pending(), []);
   });
 });
+
+describe("a DM key binding with proof of possession (GRYT-2692)", () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const gryt = {
+    ...(require("@gryt/crypto/dm-key-binding") as typeof import("@gryt/crypto/dist/dm-key-binding")),
+    ...(require("@gryt/crypto/dm-keys") as typeof import("@gryt/crypto/dist/dm-keys")),
+  };
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  const scope = "srv:dm-pop" as Parameters<typeof gryt.deriveDmKeyPair>[1];
+
+  async function signedFor(sub: string) {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    const dm = gryt.deriveDmKeyPair(crypto.getRandomValues(new Uint8Array(32)), scope);
+    return gryt.signDmKeyBinding({
+      dmPublicKey: dm.publicKey,
+      scope,
+      identityPrivateKey: pair.privateKey,
+      identityPublicJwk: { kty, crv, x, y },
+      serverUserId: sub,
+      dmPrivateKey: dm.privateKey,
+    });
+  }
+  const publish = (m: Member, binding: string) =>
+    new Promise<Record<string, unknown>>((resolve) => void m.handlers["dm:key:publish"]({ binding }, resolve));
+
+  it("stores one proving the key for this member", async () => {
+    const m = await connect("Proven DM");
+    const binding = await signedFor(m.serverUserId);
+    assert.equal((await publish(m, binding)).ok, true);
+    assert.equal(await bindingOf(m.serverUserId), binding);
+  });
+
+  it("refuses one signed for another member, or with a proof that doesn't check out", async () => {
+    const m = await connect("Copied DM");
+    assert.equal((await publish(m, await signedFor(bob.serverUserId))).error, "wrong_member");
+    assert.equal((await publish(m, shapedLikeABinding(Buffer.from(JSON.stringify({ scope, sub: m.serverUserId, pop: "AAAA" })).toString("base64url")))).error, "wrong_member");
+    assert.equal(await bindingOf(m.serverUserId), null);
+  });
+});
