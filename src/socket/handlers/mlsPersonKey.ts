@@ -57,7 +57,7 @@ export function registerMlsPersonKeyHandlers(ctx: HandlerContext): EventHandlerM
         }
 
         if (binding !== null) {
-          const check = await checkPersonKeyBinding(binding, user.dm_key_binding);
+          const check = await checkPersonKeyBinding(binding, user.dm_key_binding, serverUserId);
           if (!check.ok) {
             ack(fail(check.error, check.message));
             return;
