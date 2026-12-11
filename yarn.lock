@@ -578,10 +578,10 @@
   resolved "https://registry.yarnpkg.com/@exodus/bytes/-/bytes-1.15.1.tgz#b13bc464ca162c17abf0837fb3a11aeab79e45d1"
   integrity sha512-S6mL0yNB/Abt9Ei4tq8gDhcczc4S3+vQ4ra7vxnAf+YHC02srtqxKKZghx2Dq6p0e66THKwR6r8N6P95wEty7Q==
 
-"@gryt/crypto@0.13.0":
-  version "0.13.0"
-  resolved "https://registry.yarnpkg.com/@gryt/crypto/-/crypto-0.13.0.tgz#f4369127ad1f8afe25b1a89f79eedd5a84c939d1"
-  integrity sha512-U/G9bg8LK1Jf3K21w3oU6q8d2DBju6NfHXcKTMYHJ01BRFSy+dpREflJvlpfQEOx5sq9QjlC+6cGOdfHpPV57Q==
+"@gryt/crypto@0.18.0":
+  version "0.18.0"
+  resolved "https://registry.yarnpkg.com/@gryt/crypto/-/crypto-0.18.0.tgz#6c6961c61bec98e8ed56dab85cc71ff162ca9e61"
+  integrity sha512-5W6hXKj/QqKP4FEi4vrvWapvls+UvdDvE3vFH+pohCqB32BViSBP52h6NjiCXFJ/YH4WB0GLU/5vBkaTYZZsJQ==
   dependencies:
     "@noble/ciphers" "^2"
     "@noble/curves" "^2.3.0"

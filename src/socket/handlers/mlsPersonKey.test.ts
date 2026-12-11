@@ -72,14 +72,16 @@ async function dmBinding(m: Member, scope = SCOPE): Promise<string> {
   });
 }
 
-async function personBinding(m: Member, opts: { scope?: IdentityScope; signer?: Identity } = {}): Promise<string> {
+async function personBinding(m: Member, opts: { scope?: IdentityScope; signer?: Identity; sub?: string } = {}): Promise<string> {
   const scope = opts.scope ?? SCOPE;
   const signer = opts.signer ?? m.identity;
+  const person = gryt.derivePersonKeyPair(m.seed, scope);
   return gryt.signPersonKeyBinding({
-    personPublicKey: gryt.derivePersonKeyPair(m.seed, scope).publicKey,
+    personPublicKey: person.publicKey,
     scope,
     identityPrivateKey: signer.privateKey,
     identityPublicJwk: signer.publicJwk,
+    ...(opts.sub === undefined ? {} : { serverUserId: opts.sub, personPrivateKey: person.privateKey }),
   });
 }
 
@@ -290,5 +292,33 @@ describe("mls:person:publish", () => {
     const row = (await buildMemberList(clientsInfo)).find((r) => r.serverUserId === m.serverUserId);
     assert.equal(row?.personKeyBinding, binding);
     assert.ok(row?.dmKeyBinding);
+  });
+});
+
+describe("mls:person:publish with proof of possession (GRYT-2689)", () => {
+  it("stores a binding proving the key for this member, and lists it", async () => {
+    const m = await withDmKey("Proven");
+    const binding = await personBinding(m, { sub: m.serverUserId });
+    assert.deepEqual(await m.publish(binding), { ok: true, changed: true });
+    const row = (await buildMemberList(clientsInfo)).find((r) => r.serverUserId === m.serverUserId);
+    assert.equal(row?.personKeyBinding, binding);
+  });
+
+  it("refuses one signed for another member", async () => {
+    const alice = await withDmKey("Proven Alice");
+    const bob = await withDmKey("Proven Bob");
+    assert.equal((await alice.publish(await personBinding(alice, { sub: bob.serverUserId }))).error, "wrong_member");
+    assert.equal(await stored(alice), null);
+  });
+
+  it("refuses a proof that doesn't check out", async () => {
+    const m = await withDmKey("Bad proof");
+    const [h, p] = (await personBinding(m, { sub: m.serverUserId })).split(".");
+    const payload = JSON.parse(Buffer.from(p, "base64url").toString());
+    payload.pop = Buffer.alloc(64, 7).toString("base64url");
+    const input = `${h}.${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
+    const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, m.identity.privateKey, new TextEncoder().encode(input));
+    assert.equal((await m.publish(`${input}.${Buffer.from(signature).toString("base64url")}`)).error, "invalid_binding");
+    assert.equal(await stored(m), null);
   });
 });

@@ -20,18 +20,29 @@ export type PersonKeyCheck =
   | { ok: true }
   | {
       ok: false;
-      error: "invalid_binding" | "no_dm_key" | "wrong_identity";
+      error: "invalid_binding" | "no_dm_key" | "wrong_identity" | "wrong_member";
       message: string;
     };
 
-/* The scope a binding names, so it can be verified under that one. Null when unreadable. */
-function claimedScope(jwt: string): IdentityScope | null {
+/* A binding's payload, read without verifying it. Null when unreadable. */
+function claimed(jwt: string): { scope?: string; sub?: string; pop?: string } | null {
   try {
-    const payload = JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8"));
-    return typeof payload?.scope === "string" ? (payload.scope as IdentityScope) : null;
+    return JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8"));
   } catch {
     return null;
   }
+}
+
+/* The scope a binding names, so it can be verified under that one. Null when unreadable. */
+function claimedScope(jwt: string): IdentityScope | null {
+  const payload = claimed(jwt);
+  return typeof payload?.scope === "string" ? (payload.scope as IdentityScope) : null;
+}
+
+/* A v2 binding (GRYT-2689, GRYT-2692) names its member. One naming somebody else is refused. */
+function namesAnotherMember(jwt: string, serverUserId: string): boolean {
+  const sub = claimed(jwt)?.sub;
+  return sub !== undefined && sub !== serverUserId;
 }
 
 const refuse = (error: Exclude<PersonKeyCheck, { ok: true }>["error"], message: string): PersonKeyCheck => ({
@@ -47,16 +58,21 @@ const refuse = (error: Exclude<PersonKeyCheck, { ok: true }>["error"], message: 
 export async function checkPersonKeyBinding(
   binding: string,
   dmKeyBinding: string | null,
+  serverUserId: string,
 ): Promise<PersonKeyCheck> {
   if (binding.length > MAX_PERSON_KEY_BINDING_BYTES || !COMPACT_JWT.test(binding)) {
     return refuse("invalid_binding", "That isn't a person key binding.");
   }
   const scope = claimedScope(binding);
   if (!scope) return refuse("invalid_binding", "That person key binding names no scope.");
+  if (namesAnotherMember(binding, serverUserId)) {
+    return refuse("wrong_member", "That person key binding was signed for a different member.");
+  }
 
   let person;
   try {
-    person = await verifyPersonKeyBinding(binding, scope);
+    // With the member id, a v2 binding's proof is checked too. A legacy one still passes.
+    person = await verifyPersonKeyBinding(binding, scope, serverUserId);
   } catch (err) {
     return refuse("invalid_binding", err instanceof Error ? err.message : "That person key binding does not verify.");
   }
@@ -79,6 +95,19 @@ export async function checkPersonKeyBinding(
     return refuse("wrong_identity", "The person key binding was signed for a different server than your DM key binding.");
   }
   return { ok: true };
+}
+
+/** False for a v2 DM key binding (GRYT-2692) whose `sub` or proof isn't this member's. Legacy and unreadable ones pass. */
+export async function dmBindingFitsMember(binding: string, serverUserId: string): Promise<boolean> {
+  const payload = claimed(binding);
+  if (payload?.sub === undefined && payload?.pop === undefined) return true;
+  const scope = claimedScope(binding);
+  if (!scope) return false;
+  try {
+    return (await verifyDmKeyBinding(binding, scope, serverUserId)).proven === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Which identity key signed a DM key binding, or null when it doesn't verify. */

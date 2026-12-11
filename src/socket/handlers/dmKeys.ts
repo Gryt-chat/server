@@ -1,6 +1,6 @@
 import type { HandlerContext, EventHandlerMap } from "./types";
 import { getUserByServerId, setUserDmKeyBinding, setUserDmKeySeen } from "../../db";
-import { dmBindingIdentity } from "../../services/personKeyBinding";
+import { dmBindingFitsMember, dmBindingIdentity } from "../../services/personKeyBinding";
 import { pushNotify } from "../../services/push";
 import { messagePreview } from "../../services/pushPreview";
 import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
@@ -8,8 +8,8 @@ import { broadcastMemberList } from "../utils/clients";
 import { calculateJwkThumbprint, EmbeddedJWK, type JWK, jwtVerify } from "jose";
 
 /**
- * A column in, the member list out, and nothing on this side reads it: verifying
- * would vouch for what every member has to check itself.
+ * A column in, the member list out. Only a v2 binding's member and proof are checked here
+ * (GRYT-2692); verifying the rest would vouch for what every member checks itself.
  */
 
 /** A real binding is comfortably under 1 kB. Room for a longer scope, and
@@ -98,6 +98,10 @@ export function registerDmKeyHandlers(ctx: HandlerContext): EventHandlerMap {
         if (typeof binding !== "string") return;
         if (binding.length > MAX_BINDING_BYTES) return;
         if (!COMPACT_JWT.test(binding)) return;
+        if (!(await dmBindingFitsMember(binding, serverUserId))) {
+          reply({ ok: false, error: "wrong_member", message: "That DM key binding was signed for a different member." });
+          return;
+        }
       }
 
       const deviceName = typeof payload?.deviceName === "string" ? payload.deviceName.slice(0, 64) || null : null;
