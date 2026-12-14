@@ -28,6 +28,7 @@ import {
   extToMime,
 } from "./emojiShared";
 import { registerStagingRoutes } from "./emojiStaging";
+import { registerExternalEmojiRoute } from "./externalEmoji";
 import { registerBttvRoutes } from "./emojiBttvImport";
 import { registerEmojiGgRoutes } from "./emojiEmojiGgImport";
 
@@ -37,6 +38,7 @@ const EMOJI_CONTENT_TYPES: Record<string, string> = {
 
 export const emojisRouter = express.Router();
 
+registerExternalEmojiRoute(emojisRouter);
 registerStagingRoutes(emojisRouter);
 registerBttvRoutes(emojisRouter);
 registerEmojiGgRoutes(emojisRouter);
