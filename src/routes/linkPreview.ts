@@ -5,7 +5,7 @@ import { requireBearerToken } from "../middleware/requireBearerToken";
 import { ensurePermission } from "../middleware/requirePermission";
 import { httpRateLimit, RL_HTTP_OUTBOUND } from "../middleware/rateLimitHttp";
 import { readSignedFileUrl } from "../utils/fileUrl";
-import { createPreviewImages } from "../utils/previewImages";
+import { previewImages } from "../utils/previewImages";
 import { fetchRemoteImageMetadata } from "../utils/remoteImageMetadata";
 import {
   charsetFromContentType,
@@ -335,7 +335,6 @@ export function createPreviewCache(
 }
 
 const previews = createPreviewCache();
-const previewImages = createPreviewImages();
 const limitOutbound = httpRateLimit("http:outbound", RL_HTTP_OUTBOUND);
 
 const router = Router();

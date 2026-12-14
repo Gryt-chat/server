@@ -122,3 +122,6 @@ export function createPreviewImages(fetchOne: Fetcher = fetchFollowingSafely, no
 
   return { remember, load, cachedBytes: () => cachedBytes };
 }
+
+/** Served by `/api/link-preview/image/:id`, so anything outside can be shown through this server. */
+export const previewImages = createPreviewImages();

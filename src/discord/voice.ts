@@ -18,6 +18,7 @@ import {
 import { getDiscordBridge, grytChannelFor, isExcludedFromBridge } from "../db";
 import { importedId } from "../import/discord/ids";
 import { pluginRefs } from "../plugins/refs";
+import { previewImages } from "../utils/previewImages";
 import { syncAllClients } from "../socket/utils/clients";
 import { sfuRoomId } from "../socket/utils/voiceRooms";
 import { GRYT_FRAME, Leveller, Reframer, loadCodec } from "./gain";
@@ -132,7 +133,7 @@ function addPerson(b: Bridged, guild: Guild, discordUserId: string): void {
   if (!member || member.user.bot || isExcludedFromBridge("discord", discordUserId)) return;
   const serverUserId = `discord:${discordUserId}`;
   refs.sfuClient.virtualVoiceJoin(sfuRoomId(refs.serverId, b.grytChannelId), serverUserId);
-  setDiscordVoiceParticipant({ serverUserId, name: member.displayName, avatar: member.displayAvatarURL({ extension: "png", size: 128 }), channelId: b.grytChannelId });
+  setDiscordVoiceParticipant({ serverUserId, name: member.displayName, avatarId: previewImages.remember(member.displayAvatarURL({ extension: "png", size: 128 })), channelId: b.grytChannelId });
   b.people.set(discordUserId, { serverUserId, stream: null, seq: 0, timestamp: 0, lastAt: 0, reframe: null });
   broadcast();
 }
