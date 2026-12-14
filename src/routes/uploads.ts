@@ -19,7 +19,7 @@ import { RangeNotSatisfiableError } from "../utils/byteRange";
 import { sendStoredBody } from "../utils/sendStoredBody";
 import { ensurePermission } from "../middleware/requirePermission";
 import { sanitizeSvg } from "../utils/svgSanitize";
-import { quarantineUpload, settleQuarantine, waitOutOfQuarantine } from "../services/quarantineUpload";
+import { QUARANTINE_PREFIX, quarantineUpload, settleQuarantine, waitOutOfQuarantine } from "../services/quarantineUpload";
 import { broadcastMembersUpdate, emitToMember } from "../socket/utils/server";
 
 /** How long a read waits for the worker to write a fresh upload out; a test sets it short. */
@@ -488,8 +488,11 @@ uploadsRouter.get(
         const found = verdict === "allowed" ? await getFile(fileId) : null;
         if (!found) { res.status(404).json({ error: "File not found" }); return; }
         if (found.deleted_at) { res.status(410).json({ error: "file_deleted", message: "This file was deleted." }); return; }
-        // Never the quarantined original: wait for the worker's copy, or say it isn't ready.
-        const fileMeta = await waitOutOfQuarantine(fileId, found, getFile, QUARANTINE_WAIT_MS);
+        // Wait for the worker's copy, or say it isn't ready.
+        const settled = await waitOutOfQuarantine(fileId, found, getFile, QUARANTINE_WAIT_MS);
+        // A chat file the worker couldn't convert is still offered, but only ever as a download.
+        const asRawDownload = settled === "refused" && req.query.thumb !== "1" && found.s3_key.startsWith(`${QUARANTINE_PREFIX}uploads/`);
+        const fileMeta = asRawDownload ? found : settled;
         if (fileMeta === "refused") {
           res.setHeader("Cache-Control", "no-store");
           res.status(404).json({ error: "media_refused", message: "This file could not be processed." });
@@ -526,9 +529,11 @@ uploadsRouter.get(
           return;
         }
 
-        const contentType = useThumb
-          ? (mime.lookup(fileMeta.thumbnail_key || "") || "image/avif")
-          : (fileMeta.mime || undefined);
+        const contentType = asRawDownload
+          ? "application/octet-stream"
+          : useThumb
+            ? (mime.lookup(fileMeta.thumbnail_key || "") || "image/avif")
+            : (fileMeta.mime || undefined);
         if (contentType) res.setHeader("Content-Type", contentType);
         // `private`, not `public`: the URL carries a credential, and a shared
         // cache would hand one person's file to whoever asked next.
