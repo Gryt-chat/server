@@ -529,11 +529,10 @@ uploadsRouter.get(
           return;
         }
 
-        const contentType = asRawDownload
-          ? "application/octet-stream"
-          : useThumb
-            ? (mime.lookup(fileMeta.thumbnail_key || "") || "image/avif")
-            : (fileMeta.mime || undefined);
+        let contentType = useThumb
+          ? (mime.lookup(fileMeta.thumbnail_key || "") || "image/avif")
+          : (fileMeta.mime || undefined);
+        if (asRawDownload) contentType = "application/octet-stream";
         if (contentType) res.setHeader("Content-Type", contentType);
         // `private`, not `public`: the URL carries a credential, and a shared
         // cache would hand one person's file to whoever asked next.
