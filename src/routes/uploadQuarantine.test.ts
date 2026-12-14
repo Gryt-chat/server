@@ -251,6 +251,23 @@ describe("uploads with a worker that clears quarantine", () => {
     assert.deepEqual([after?.processing, after?.refused], [false, true]);
   });
 
+  it("offers a chat file the worker refused as a plain download, never inline and with no thumbnail", async () => {
+    await workerSays(["quarantine-v1"]);
+    const jo = await member("jo");
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(await png())], { type: "image/png" }), "picture.png");
+    const fileId = ((await (await fetch(`${base}/api/uploads`, { method: "POST", headers: auth(jo), body: form })).json()) as { fileId: string }).fileId;
+    workerRefuses(fileId);
+    const res = await read(jo, fileId);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "application/octet-stream");
+    assert.match(res.headers.get("content-disposition") ?? "", /^attachment; filename="picture\.png"/);
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(Buffer.from(await res.arrayBuffer()).subarray(1, 4).toString(), "PNG");
+    const thumb = await fetch(`${base}/api/uploads/files/${fileId}?thumb=1&t=${encodeURIComponent(generateFileToken({ ...jo, serverHost: host, tokenVersion: 0 }))}`);
+    assert.equal(thumb.status, 404);
+  });
+
   it("takes a group picture through quarantine too", async () => {
     await workerSays(["quarantine-v1"]);
     const jo = await member("jo");
