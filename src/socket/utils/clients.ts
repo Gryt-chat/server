@@ -88,7 +88,7 @@ export function publicClientRecord(client: Clients[string], voiceChannelId: stri
   };
 }
 
-export type PublicClient = ReturnType<typeof publicClientRecord> & { discord?: { name: string; avatar: string } };
+export type PublicClient = ReturnType<typeof publicClientRecord> & { discord?: { name: string; avatarId: string | null } };
 
 /** People in a bridged Discord voice channel, in the same shape, so the voice list shows them. */
 function discordVoiceRecords(visible?: ReadonlySet<string>): [string, PublicClient][] {
@@ -113,7 +113,7 @@ function discordVoiceRecords(visible?: ReadonlySet<string>): [string, PublicClie
       screenShareVideoStreamID: "",
       screenShareAudioStreamID: "",
       screenShares: [],
-      discord: { name: p.name, avatar: p.avatar },
+      discord: { name: p.name, avatarId: p.avatarId },
     };
     return [[`discord-voice:${p.serverUserId}`, record]];
   });

@@ -28,7 +28,7 @@ export function previewImageId(url: string): string {
 }
 
 /** Reads at most `max` bytes, or null past it. */
-async function readCapped(res: Response, max: number): Promise<Buffer | null> {
+export async function readCapped(res: Response, max: number): Promise<Buffer | null> {
   const declared = Number(res.headers.get("content-length") || 0);
   if (declared > max) {
     await res.body?.cancel().catch(() => {});
@@ -122,3 +122,6 @@ export function createPreviewImages(fetchOne: Fetcher = fetchFollowingSafely, no
 
   return { remember, load, cachedBytes: () => cachedBytes };
 }
+
+/** Served by `/api/link-preview/image/:id`, so anything outside can be shown through this server. */
+export const previewImages = createPreviewImages();

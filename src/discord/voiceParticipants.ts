@@ -3,7 +3,8 @@ export interface DiscordVoiceParticipant {
   /** `discord:<id>`, the user id the SFU names their audio by. */
   serverUserId: string;
   name: string;
-  avatar: string;
+  /** A `previewImages` id, so readers load the picture from this server rather than from Discord. */
+  avatarId: string | null;
   channelId: string;
 }
 

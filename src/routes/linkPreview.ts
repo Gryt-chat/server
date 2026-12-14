@@ -3,9 +3,9 @@ import consola from "consola";
 
 import { requireBearerToken } from "../middleware/requireBearerToken";
 import { ensurePermission } from "../middleware/requirePermission";
-import { httpRateLimit, RL_HTTP_OUTBOUND } from "../middleware/rateLimitHttp";
+import { httpRateLimit, RL_HTTP_OUTBOUND, RL_HTTP_PUBLIC } from "../middleware/rateLimitHttp";
 import { readSignedFileUrl } from "../utils/fileUrl";
-import { createPreviewImages } from "../utils/previewImages";
+import { previewImages, readCapped } from "../utils/previewImages";
 import { fetchRemoteImageMetadata } from "../utils/remoteImageMetadata";
 import {
   charsetFromContentType,
@@ -335,7 +335,6 @@ export function createPreviewCache(
 }
 
 const previews = createPreviewCache();
-const previewImages = createPreviewImages();
 const limitOutbound = httpRateLimit("http:outbound", RL_HTTP_OUTBOUND);
 
 const router = Router();
@@ -378,6 +377,67 @@ router.get("/", requireBearerToken, async (req, res) => {
 });
 
 // An <img> can't send the bearer token, so this takes a signed link, as uploads do (GRYT-1549).
+/** Gryt's mirrored game icons, fetched here so members never load another member's game from a CDN (GRYT-2718). */
+export const gameIconSource = (appId: string) => `https://cdn.jsdelivr.net/gh/Gryt-chat/rich-presence@main/icons/${appId}.avif`;
+
+router.get("/game-icon/:appId", httpRateLimit("http:public", RL_HTTP_PUBLIC), async (req, res) => {
+  const appId = String(req.params.appId);
+  const id = /^\d{1,32}$/.test(appId) ? previewImages.remember(gameIconSource(appId)) : null;
+  const image = id ? await previewImages.load(id) : null;
+  if (!image) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  res.setHeader("Content-Type", image.type);
+  res.setHeader("Content-Length", String(image.body.byteLength));
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  res.end(image.body);
+});
+
+const cardIcons = new Map<string, Promise<string | null>>();
+
+/** A Phosphor icon's inner SVG, as text for a card pattern; never served as an SVG document from here. */
+async function fetchCardIcon(name: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const fetched = await fetchFollowingSafely(`https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2/assets/regular/${name}.svg`, controller.signal, "image/svg+xml");
+    if ("blocked" in fetched || !fetched.res.ok) return null;
+    const svg = (await readCapped(fetched.res, 16 * 1024))?.toString("utf8");
+    const body = svg?.match(/^<svg[^>]*>([\s\S]*)<\/svg>\s*$/)?.[1];
+    return body && !/<script|\son\w+=|href=/i.test(body) ? body : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Card pattern icons, so a member's pick never sends readers to a CDN (GRYT-2718). */
+router.get("/card-icon/:name", httpRateLimit("http:public", RL_HTTP_PUBLIC), async (req, res) => {
+  const name = String(req.params.name);
+  if (!/^[a-z0-9-]{1,48}$/.test(name)) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  let hit = cardIcons.get(name);
+  if (!hit) {
+    if (cardIcons.size >= 2000) cardIcons.delete(cardIcons.keys().next().value as string);
+    hit = fetchCardIcon(name).catch(() => {
+      cardIcons.delete(name);
+      return null;
+    });
+    cardIcons.set(name, hit);
+  }
+  const body = await hit;
+  if (!body) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.json({ body });
+});
+
 router.get("/image/:id", async (req, res) => {
   const id = String(req.params.id);
   const signed = readSignedFileUrl(req.query as Record<string, unknown>);

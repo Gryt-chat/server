@@ -3,13 +3,14 @@ import { Events, type Client, type Guild } from "discord.js";
 
 import { getDiscordBridge, isExcludedFromBridge, listDiscordMemberLinks } from "../db";
 import { pluginRefs } from "../plugins/refs";
+import { previewImages } from "../utils/previewImages";
 
 export type DiscordStatus = "online" | "idle" | "dnd" | "offline";
 
 export interface DiscordPresence {
   discordUserId: string;
   name: string;
-  avatar: string;
+  avatarId: string | null;
   status: DiscordStatus;
 }
 
@@ -36,7 +37,7 @@ export function discordPresence(guild: Guild): DiscordPresence[] {
     out.push({
       discordUserId: m.id,
       name: m.displayName,
-      avatar: m.displayAvatarURL({ extension: "png", size: 64 }),
+      avatarId: previewImages.remember(m.displayAvatarURL({ extension: "png", size: 64 })),
       status: s === "online" || s === "idle" || s === "dnd" ? s : "offline",
     });
   }

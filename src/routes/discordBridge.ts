@@ -18,6 +18,7 @@ import { grantDiscordRoles } from "../discord/roles";
 import { importedId } from "../import/discord/ids";
 import { resetMessageCache } from "../socket/utils/messageCache";
 import { broadcastServerUiUpdate } from "../socket/utils/server";
+import { previewImages } from "../utils/previewImages";
 import { requireOwner } from "./discordImport";
 
 const handle = (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -153,21 +154,21 @@ discordBridgeRouter.get("/preview", handle(async (_req, res) => {
 discordBridgeRouter.get("/people", handle(async (_req, res) => {
   const links = new Map(listDiscordMemberLinks().map((l) => [l.discord_user_id, l]));
   const excluded = new Set(listExcludedFromBridge("discord"));
-  const people = new Map<string, { name: string | null; avatar: string | null; messages: number }>();
-  for (const a of listDiscordAuthors()) people.set(a.discord_user_id, { name: a.name, avatar: null, messages: a.messages });
+  const people = new Map<string, { name: string | null; avatarId: string | null; messages: number }>();
+  for (const a of listDiscordAuthors()) people.set(a.discord_user_id, { name: a.name, avatarId: null, messages: a.messages });
   const guild = linkedGuild();
   if (guild) {
     await ensureMembers(guild);
     for (const m of guild.members.cache.values()) {
       if (m.user.bot) continue;
       const known = people.get(m.id);
-      people.set(m.id, { name: m.displayName, avatar: m.displayAvatarURL({ extension: "png", size: 64 }), messages: known?.messages ?? 0 });
+      people.set(m.id, { name: m.displayName, avatarId: previewImages.remember(m.displayAvatarURL({ extension: "png", size: 64 })), messages: known?.messages ?? 0 });
     }
   }
   res.json({
     people: [...people].map(([id, p]) => {
       const l = links.get(id);
-      return { discordUserId: id, name: p.name, avatar: p.avatar, messages: p.messages, linkedTo: l?.server_user_id ?? null, proof: l?.proof ?? null, sync: !excluded.has(id) };
+      return { discordUserId: id, name: p.name, avatarId: p.avatarId, messages: p.messages, linkedTo: l?.server_user_id ?? null, proof: l?.proof ?? null, sync: !excluded.has(id) };
     }),
   });
 }));
