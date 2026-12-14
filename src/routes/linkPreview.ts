@@ -3,7 +3,7 @@ import consola from "consola";
 
 import { requireBearerToken } from "../middleware/requireBearerToken";
 import { ensurePermission } from "../middleware/requirePermission";
-import { httpRateLimit, RL_HTTP_OUTBOUND } from "../middleware/rateLimitHttp";
+import { httpRateLimit, RL_HTTP_OUTBOUND, RL_HTTP_PUBLIC } from "../middleware/rateLimitHttp";
 import { readSignedFileUrl } from "../utils/fileUrl";
 import { previewImages } from "../utils/previewImages";
 import { fetchRemoteImageMetadata } from "../utils/remoteImageMetadata";
@@ -377,6 +377,25 @@ router.get("/", requireBearerToken, async (req, res) => {
 });
 
 // An <img> can't send the bearer token, so this takes a signed link, as uploads do (GRYT-1549).
+/** Gryt's mirrored game icons, fetched here so members never load another member's game from a CDN (GRYT-2718). */
+export const gameIconSource = (appId: string) => `https://cdn.jsdelivr.net/gh/Gryt-chat/rich-presence@main/icons/${appId}.avif`;
+
+router.get("/game-icon/:appId", httpRateLimit("http:public", RL_HTTP_PUBLIC), async (req, res) => {
+  const appId = String(req.params.appId);
+  const id = /^\d{1,32}$/.test(appId) ? previewImages.remember(gameIconSource(appId)) : null;
+  const image = id ? await previewImages.load(id) : null;
+  if (!image) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  res.setHeader("Content-Type", image.type);
+  res.setHeader("Content-Length", String(image.body.byteLength));
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  res.end(image.body);
+});
+
 router.get("/image/:id", async (req, res) => {
   const id = String(req.params.id);
   const signed = readSignedFileUrl(req.query as Record<string, unknown>);
