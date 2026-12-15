@@ -132,7 +132,7 @@ serverRouter.post(
         return;
       }
 
-      const bucket = uploadsFolder();
+      const folder = uploadsFolder();
       if (uploadsDisabled()) {
         res.status(503).json(STORAGE_DISABLED);
         return;
@@ -152,10 +152,10 @@ serverRouter.post(
         const body = Buffer.from(svg.svg, "utf8");
         const svgKey = `server-icons/${safeHost}/${uuidv4()}.svg`;
         try {
-          await putObject({ bucket, key: svgKey, body, contentType: "image/svg+xml" });
+          await putObject({ folder, key: svgKey, body, contentType: "image/svg+xml" });
         } catch (e) {
           const raw = e instanceof Error ? e.message : "";
-          consola.error("icon upload s3 error", { bucket, key: svgKey, message: raw });
+          consola.error("icon upload s3 error", { folder, key: svgKey, message: raw });
           res.status(502).json({ error: "s3_error", message: "Icon upload failed due to a storage error." });
           return;
         }
@@ -165,7 +165,7 @@ serverRouter.post(
           iconUrl: svgKey,
           isConfigured: true,
         });
-        deletePreviousIcon(bucket, previousSvgIcon);
+        deletePreviousIcon(folder, previousSvgIcon);
 
         insertServerAudit({
           actorServerUserId: decoded.serverUserId,

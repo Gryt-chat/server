@@ -76,7 +76,7 @@ async function filesOf(m: MessageRecord): Promise<{ attachment: Buffer; name: st
     const f = records.get(id);
     if (!f || (f.size ?? 0) > MAX_FILE_BYTES) continue;
     try {
-      out.push({ attachment: await getObjectAsBuffer({ bucket: uploadsFolder(), key: f.s3_key }), name: f.original_name ?? "file" });
+      out.push({ attachment: await getObjectAsBuffer({ folder: uploadsFolder(), key: f.s3_key }), name: f.original_name ?? "file" });
     } catch (e) {
       consola.warn(`[DiscordBridge] couldn't read ${id} to send it`, e);
     }

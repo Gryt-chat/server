@@ -123,12 +123,12 @@ async function storeWebhookImage(webhookId: string, bytes: Buffer, format: Image
   const known = await getWebhookMediaFileId(webhookId, sha256);
   if (known && (await getFile(known)) && (await isFileReferencedByMessage(known))) return known;
 
-  const bucket = uploadsFolder();
+  const folder = uploadsFolder();
   const fileId = uuidv4();
   const storage = storageForUpload({ sealed: false, fileId, mimetype: MIME[format], originalName: `webhook.${format}` });
   // Fetched from anywhere, so written out again in the worker's jail where there is one.
   const key = workerClearsQuarantine() ? `${QUARANTINE_PREFIX}${storage.key}` : storage.key;
-  await putObject({ bucket, key, body: bytes, contentType: storage.storedMime });
+  await putObject({ folder, key, body: bytes, contentType: storage.storedMime });
   await insertFile({
     file_id: fileId,
     s3_key: key,
@@ -160,7 +160,7 @@ async function storeWebhookAvatar(webhookId: string, bytes: Buffer, format: Imag
 
   const stored = workerClearsQuarantine()
     ? { ok: true as const, ...(await quarantineUpload({
-        bucket: uploadsFolder(),
+        folder: uploadsFolder(),
         use: "avatars",
         bytes,
         mime: MIME[format],
@@ -168,7 +168,7 @@ async function storeWebhookAvatar(webhookId: string, bytes: Buffer, format: Imag
         uploadedBy: `webhook:${webhookId}`,
       })) }
     : await storeAvatarPicture({
-    bucket: uploadsFolder(),
+    folder: uploadsFolder(),
     bytes,
     mime: MIME[format],
     originalName: `webhook.${format}`,

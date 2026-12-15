@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 
-import { DEFAULT_FILESYSTEM_BUCKET, ensureBucket, initStorage, putObject, uploadsFolder } from "./index";
+import { DEFAULT_UPLOADS_FOLDER, ensureFolder, initStorage, putObject, uploadsFolder } from "./index";
 
 /** GRYT-1443: the CLI set STORAGE_BACKEND=filesystem with no S3_BUCKET, and every
     upload answered 500 "S3_BUCKET not configured". */
@@ -33,11 +33,11 @@ after(() => {
 describe("filesystem storage with no S3_BUCKET", () => {
   it("names the folder gryt, so uploads have somewhere to go", async () => {
     initStorage();
-    assert.equal(uploadsFolder(), DEFAULT_FILESYSTEM_BUCKET);
-    assert.equal(DEFAULT_FILESYSTEM_BUCKET, "gryt", "the image worker and the compose files expect this name");
+    assert.equal(uploadsFolder(), DEFAULT_UPLOADS_FOLDER);
+    assert.equal(DEFAULT_UPLOADS_FOLDER, "gryt", "the image worker and the compose files expect this name");
 
-    await ensureBucket(uploadsFolder());
-    await putObject({ bucket: uploadsFolder(), key: "uploads/a.txt", body: "a", contentType: "text/plain" });
+    await ensureFolder(uploadsFolder());
+    await putObject({ folder: uploadsFolder(), key: "uploads/a.txt", body: "a", contentType: "text/plain" });
     assert.ok(existsSync(join(dir, "gryt", "uploads", "a.txt")));
   });
 

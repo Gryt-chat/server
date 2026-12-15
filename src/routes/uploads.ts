@@ -154,7 +154,7 @@ uploadsRouter.post(
       res.status(400).json({ error: "file is required" });
       return;
     }
-    const bucket = uploadsFolder();
+    const folder = uploadsFolder();
 
     Promise.resolve()
       .then(async () => {
@@ -163,7 +163,7 @@ uploadsRouter.post(
 
         // Shared with the Discord importer, so both store a file the same way.
         const stored = await storeUploadedFile({
-          bucket,
+          folder,
           path: file.path,
           size: file.size,
           mimetype: file.mimetype,
@@ -203,7 +203,7 @@ const storeAvatarImage = (purpose: "avatar" | "group" | "webhook" | "banner") =>
     const what = { avatar: "Avatar", group: "Group picture", webhook: "Webhook avatar", banner: "Banner" }[purpose];
     if (uploadsDisabled()) { res.status(503).json(STORAGE_DISABLED); return; }
 
-    const bucket = uploadsFolder();
+    const folder = uploadsFolder();
     const serverUserId = req.tokenPayload?.serverUserId;
     if (!serverUserId) { res.status(401).json({ error: "auth_required" }); return; }
 
@@ -245,7 +245,7 @@ const storeAvatarImage = (purpose: "avatar" | "group" | "webhook" | "banner") =>
           const fileId = uuidv4();
           const body = Buffer.from(svg.svg, "utf8");
           const key = `avatars/${fileId}.svg`;
-          await putObject({ bucket, key, body, contentType: "image/svg+xml" });
+          await putObject({ folder, key, body, contentType: "image/svg+xml" });
 
           // No thumbnail: a vector is already the small one, and anything
           // asking for a thumb falls back to the file.
@@ -270,7 +270,7 @@ const storeAvatarImage = (purpose: "avatar" | "group" | "webhook" | "banner") =>
         // A video only ever gets here with a worker that transcodes it.
         const stored = isVideo || workerClearsQuarantine()
           ? { ok: true as const, processing: true, ...(await quarantineUpload({
-              bucket,
+              folder,
               use: purpose === "banner" ? "banners" : "avatars",
               bytes: file.buffer,
               mime: (file.mimetype || "application/octet-stream").toLowerCase(),
@@ -278,7 +278,7 @@ const storeAvatarImage = (purpose: "avatar" | "group" | "webhook" | "banner") =>
               uploadedBy: serverUserId,
             })) }
           : await storeAvatarPicture({
-          bucket,
+          folder,
           bytes: file.buffer,
           mime: file.mimetype || "",
           originalName: file.originalname || null,
@@ -467,7 +467,7 @@ uploadsRouter.get(
 
     if (uploadsDisabled()) { res.status(503).json(STORAGE_DISABLED); return; }
 
-    const bucket = uploadsFolder();
+    const folder = uploadsFolder();
 
     Promise.resolve()
       .then(async () => {
@@ -515,7 +515,7 @@ uploadsRouter.get(
         // and browsers cannot reach the server's localhost. Stream through the API instead.
         let obj: Awaited<ReturnType<typeof getObject>>;
         try {
-          obj = await getObject({ bucket, key: s3Key, range: rangeHeader || undefined });
+          obj = await getObject({ folder, key: s3Key, range: rangeHeader || undefined });
         } catch (err) {
           if (!(err instanceof RangeNotSatisfiableError)) throw err;
           res.status(416).setHeader("Content-Range", `bytes */${err.size}`);

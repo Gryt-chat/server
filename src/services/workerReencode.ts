@@ -20,10 +20,10 @@ export async function reencodeThroughWorker(
   mime: string,
   use: "emojis" | "avatars",
 ): Promise<WorkerCopy> {
-  const bucket = uploadsFolder();
+  const folder = uploadsFolder();
   const fileId = uuidv4();
   const key = `${QUARANTINE_PREFIX}${use}/${fileId}`;
-  await putObject({ bucket, key, body: bytes, contentType: mime });
+  await putObject({ folder, key, body: bytes, contentType: mime });
   await insertFile({
     file_id: fileId,
     s3_key: key,
@@ -42,7 +42,7 @@ export async function reencodeThroughWorker(
     if (verdict !== "ready") throw new Error(verdict === "refused" ? "The image could not be processed." : "The image worker took too long.");
     const done = await getFile(fileId);
     if (!done) throw new Error("The image could not be processed.");
-    const out = await getObjectAsBuffer({ bucket, key: done.s3_key });
+    const out = await getObjectAsBuffer({ folder, key: done.s3_key });
     return { body: out, mime: done.mime ?? mime, ext: done.s3_key.split(".").pop() || "bin" };
   } finally {
     // The caller stores its own copy, under its own key.

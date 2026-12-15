@@ -25,7 +25,7 @@ export function startEmojiQueueWorker(): void {
   if ((globalThis as { __grytEmojiWorkerStarted?: boolean }).__grytEmojiWorkerStarted) return;
   (globalThis as { __grytEmojiWorkerStarted?: boolean }).__grytEmojiWorkerStarted = true;
 
-  const bucket = uploadsFolder();
+  const folder = uploadsFolder();
 
   const concurrency = clampInt(process.env.EMOJI_QUEUE_CONCURRENCY, 1, 1, 4);
   const pollMs = clampInt(process.env.EMOJI_QUEUE_POLL_MS, 750, 250, 5000);
@@ -47,11 +47,11 @@ export function startEmojiQueueWorker(): void {
       if (latestId && latestId !== jobId) {
         await updateEmojiJobStatus({ job_id: jobId, status: "superseded" });
         broadcastEmojiQueueUpdate();
-        await deleteObject({ bucket, key: job.raw_s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
+        await deleteObject({ folder, key: job.raw_s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
         return;
       }
 
-      const rawBuffer = await getObjectAsBuffer({ bucket, key: job.raw_s3_key });
+      const rawBuffer = await getObjectAsBuffer({ folder, key: job.raw_s3_key });
 
       const { processed, ext, contentType } = await processEmojiToOptimizedImage(rawBuffer, job.raw_content_type.toLowerCase());
 
@@ -59,18 +59,18 @@ export function startEmojiQueueWorker(): void {
       if (latestAfterProcess && latestAfterProcess !== jobId) {
         await updateEmojiJobStatus({ job_id: jobId, status: "superseded" });
         broadcastEmojiQueueUpdate();
-        await deleteObject({ bucket, key: job.raw_s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
+        await deleteObject({ folder, key: job.raw_s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
         return;
       }
 
       const outKey = `emojis/${job.name}.${ext}`;
       const existing = await getEmoji(job.name);
       if (existing) {
-        await deleteObject({ bucket, key: existing.s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
+        await deleteObject({ folder, key: existing.s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
       }
 
       const fileId = uuidv4();
-      await putObject({ bucket, key: outKey, body: processed, contentType });
+      await putObject({ folder, key: outKey, body: processed, contentType });
       await insertEmoji({ name: job.name, file_id: fileId, s3_key: outKey, uploaded_by_server_user_id: job.uploaded_by_server_user_id });
 
       await updateEmojiJobStatus({
@@ -84,7 +84,7 @@ export function startEmojiQueueWorker(): void {
 
       broadcastCustomEmojisUpdate();
       broadcastEmojiQueueUpdate();
-      await deleteObject({ bucket, key: job.raw_s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
+      await deleteObject({ folder, key: job.raw_s3_key }).catch((e) => consola.warn("S3 cleanup failed", e));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       consola.error("[EmojiQueue] Job failed:", jobId, msg);

@@ -19,7 +19,7 @@ export type StoredAvatarPicture =
 /** Every raster avatar and banner is stored through here, cut to its box with a
     thumbnail. SVG must not reach it: sharp renders SVG through librsvg. */
 export async function storeAvatarPicture(input: {
-  bucket: string;
+  folder: string;
   bytes: Buffer;
   /** As claimed. `validateImage` checks what the bytes really are. */
   mime: string;
@@ -33,7 +33,7 @@ export async function storeAvatarPicture(input: {
   box?: PictureBox;
   prefix?: string;
 }): Promise<StoredAvatarPicture> {
-  const { bucket, bytes, originalName, uploadedBy, maxBytes, what } = input;
+  const { folder, bytes, originalName, uploadedBy, maxBytes, what } = input;
   const box = input.box ?? AVATAR_BOX;
   const fit = box.fit ?? "cover";
   const shrinkOnly = fit === "inside";
@@ -80,8 +80,8 @@ export async function storeAvatarPicture(input: {
 
     if (thumb) {
       thumbKey = `${prefix}/thumb_${fileId}.avif`;
-      await putObject({ bucket, key: thumbKey, body: thumb, contentType: "image/avif" }).catch((e) => {
-        console.error("avatar_thumb_s3_error", { bucket, key: thumbKey, message: (e instanceof Error ? e.message : "S3 upload failed.") });
+      await putObject({ folder, key: thumbKey, body: thumb, contentType: "image/avif" }).catch((e) => {
+        console.error("avatar_thumb_s3_error", { folder, key: thumbKey, message: (e instanceof Error ? e.message : "S3 upload failed.") });
         thumbKey = null;
       });
     }
@@ -130,18 +130,18 @@ export async function storeAvatarPicture(input: {
 
     if (thumb) {
       thumbKey = `${prefix}/thumb_${fileId}.avif`;
-      await putObject({ bucket, key: thumbKey, body: thumb, contentType: "image/avif" }).catch((e) => {
-        console.error("avatar_thumb_s3_error", { bucket, key: thumbKey, message: (e instanceof Error ? e.message : "S3 upload failed.") });
+      await putObject({ folder, key: thumbKey, body: thumb, contentType: "image/avif" }).catch((e) => {
+        console.error("avatar_thumb_s3_error", { folder, key: thumbKey, message: (e instanceof Error ? e.message : "S3 upload failed.") });
         thumbKey = null;
       });
     }
   }
 
   try {
-    await putObject({ bucket, key, body: storedBody, contentType: storedMime });
+    await putObject({ folder, key, body: storedBody, contentType: storedMime });
   } catch (e) {
     const raw = (e instanceof Error && e.message.trim().length > 0) ? e.message : "";
-    console.error("avatar_upload_s3_error", { bucket, key, message: raw });
+    console.error("avatar_upload_s3_error", { folder, key, message: raw });
     return { ok: false, status: 502, error: "s3_error", message: storageErrorMessage(raw, what) };
   }
 
@@ -181,7 +181,7 @@ export async function storeAvatarPicture(input: {
             : await pipeline.webp().toBuffer();
 
           const animKey = `${prefix}/${fileId}.${outputFormat}`;
-          await putObject({ bucket, key: animKey, body: resized, contentType: outputMime });
+          await putObject({ folder, key: animKey, body: resized, contentType: outputMime });
 
           const thumbBuf = await sharp(resized, { pages: 1, failOn: "error", limitInputPixels: MAX_INPUT_PIXELS })
             .resize({ width: box.thumbWidth, height: box.thumbHeight, fit, withoutEnlargement: shrinkOnly })
@@ -190,13 +190,13 @@ export async function storeAvatarPicture(input: {
             .catch(() => null);
           const newThumbKey = thumbBuf ? `${prefix}/thumb_${fileId}.avif` : null;
           if (thumbBuf && newThumbKey) {
-            await putObject({ bucket, key: newThumbKey, body: thumbBuf, contentType: "image/avif" }).catch(() => {});
+            await putObject({ folder, key: newThumbKey, body: thumbBuf, contentType: "image/avif" }).catch(() => {});
           }
 
           await updateFileRecord(fileId, { s3_key: animKey, mime: outputMime, size: resized.length, thumbnail_key: newThumbKey, thumbnail_px: newThumbKey ? box.thumbWidth : null });
 
           if (animKey !== key) {
-            await deleteObject({ bucket, key }).catch(() => {});
+            await deleteObject({ folder, key }).catch(() => {});
           }
 
           consola.info(`Background avatar processing done for ${fileId} (${(resized.length / 1024).toFixed(0)}KB ${outputFormat})`);

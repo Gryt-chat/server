@@ -11,7 +11,7 @@ import { deleteObject, getObjectAsBuffer, putObject, STORAGE_DISABLED, uploadsDi
    here, the new one (same identity, so the same user) reads them back. The server can't open them. */
 
 const MiB = 1024 * 1024;
-const BUCKET = "link-history";
+const FOLDER = "link-history";
 
 export const LINK_HISTORY_LIMITS = {
   /** A 2 MiB chunk plus its AES-GCM tag and framing. */
@@ -111,14 +111,14 @@ export function createLinkHistoryStore(files: ChunkFiles, limits = LINK_HISTORY_
 }
 
 const store = createLinkHistoryStore({
-  put: (key, body) => putObject({ bucket: BUCKET, key, body }),
-  get: (key) => getObjectAsBuffer({ bucket: BUCKET, key }),
-  del: (key) => deleteObject({ bucket: BUCKET, key }),
+  put: (key, body) => putObject({ folder: FOLDER, key, body }),
+  get: (key) => getObjectAsBuffer({ folder: FOLDER, key }),
+  del: (key) => deleteObject({ folder: FOLDER, key }),
 });
 
 /** Every transfer is lost on a restart, so whatever is on disk from before is too. */
 export async function clearLinkHistoryOnStart(): Promise<void> {
-  await rm(join(process.env.DATA_DIR || "./data", BUCKET), { recursive: true, force: true });
+  await rm(join(process.env.DATA_DIR || "./data", FOLDER), { recursive: true, force: true });
 }
 
 const STATUS: Record<LinkHistoryError, number> = { not_found: 404, too_large: 413, too_many: 429, bad_request: 400 };

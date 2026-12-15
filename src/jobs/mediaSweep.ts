@@ -16,7 +16,7 @@ const GRACE_PERIOD_MS = parseInt(process.env.MEDIA_SWEEP_GRACE_MS || String(30 *
 let sweepTimer: ReturnType<typeof setInterval> | null = null;
 
 export async function runMediaSweep(): Promise<{ deleted: number; errors: number }> {
-  const bucket = uploadsFolder();
+  const folder = uploadsFolder();
 
   const now = Date.now();
   let deleted = 0;
@@ -39,9 +39,9 @@ export async function runMediaSweep(): Promise<{ deleted: number; errors: number
 
   for (const file of orphaned) {
     try {
-      await deleteObject({ bucket, key: file.s3_key });
+      await deleteObject({ folder, key: file.s3_key });
       if (file.thumbnail_key) {
-        await deleteObject({ bucket, key: file.thumbnail_key }).catch((e) => consola.warn("S3 thumbnail delete failed", e));
+        await deleteObject({ folder, key: file.thumbnail_key }).catch((e) => consola.warn("S3 thumbnail delete failed", e));
       }
       await deleteFileRecord(file.file_id);
       deleted++;
@@ -86,7 +86,7 @@ export async function deleteUnreferencedFiles(fileIds: string[]): Promise<{ dele
 export async function deleteFilesNow(fileIds: string[]): Promise<{ deleted: number; errors: number }> {
   if (fileIds.length === 0) return { deleted: 0, errors: 0 };
 
-  const bucket = uploadsFolder();
+  const folder = uploadsFolder();
 
   const wanted = new Set(fileIds);
   const files = (await getAllFileRecords()).filter((f) => wanted.has(f.file_id));
@@ -96,9 +96,9 @@ export async function deleteFilesNow(fileIds: string[]): Promise<{ deleted: numb
 
   for (const file of files) {
     try {
-      await deleteObject({ bucket, key: file.s3_key });
+      await deleteObject({ folder, key: file.s3_key });
       if (file.thumbnail_key) {
-        await deleteObject({ bucket, key: file.thumbnail_key }).catch((e) =>
+        await deleteObject({ folder, key: file.thumbnail_key }).catch((e) =>
           consola.warn("[media-sweep] thumbnail delete failed", e),
         );
       }

@@ -16,28 +16,28 @@ function getDataDir(): string {
   return dataDir;
 }
 
-// Keys can come from stored settings, so one that leaves its bucket is refused rather than read.
-function resolvePath(bucket: string, key: string): string {
-  const root = resolve(getDataDir(), bucket);
+// Keys can come from stored settings, so one that leaves its folder is refused rather than read.
+function resolvePath(folder: string, key: string): string {
+  const root = resolve(getDataDir(), folder);
   const path = resolve(root, key);
-  if (!path.startsWith(root + sep)) throw new Error("Storage key is outside its bucket.");
+  if (!path.startsWith(root + sep)) throw new Error("Storage key is outside its folder.");
   return path;
 }
 
-export async function ensureBucket(bucket: string): Promise<void> {
-  const dir = join(getDataDir(), bucket);
+export async function ensureFolder(folder: string): Promise<void> {
+  const dir = join(getDataDir(), folder);
   await mkdir(dir, { recursive: true });
 }
 
 export async function putObject(params: {
-  bucket: string;
+  folder: string;
   key: string;
   body?: Buffer | Uint8Array | Blob | string;
   sourcePath?: string;
   contentType?: string;
   aclPublicRead?: boolean;
 }): Promise<void> {
-  const filePath = resolvePath(params.bucket, params.key);
+  const filePath = resolvePath(params.folder, params.key);
   await mkdir(dirname(filePath), { recursive: true });
 
   // Copy rather than read into memory, and copyFile rather than rename: the temp
@@ -68,7 +68,7 @@ export async function putObject(params: {
 }
 
 export async function getObject(params: {
-  bucket: string;
+  folder: string;
   key: string;
   range?: string;
 }): Promise<{
@@ -77,7 +77,7 @@ export async function getObject(params: {
   ContentLength?: number;
   ContentRange?: string;
 }> {
-  const filePath = resolvePath(params.bucket, params.key);
+  const filePath = resolvePath(params.folder, params.key);
 
   if (!existsSync(filePath)) {
     const err = new Error(`Object not found: ${params.key}`);
@@ -121,15 +121,15 @@ export async function getObject(params: {
 }
 
 export async function getObjectSignedUrl(_params: {
-  bucket: string;
+  folder: string;
   key: string;
   expiresInSeconds?: number;
 }): Promise<string> {
   throw new Error("Signed URLs are not supported with filesystem storage");
 }
 
-export async function deleteObject(params: { bucket: string; key: string }): Promise<void> {
-  const filePath = resolvePath(params.bucket, params.key);
+export async function deleteObject(params: { folder: string; key: string }): Promise<void> {
+  const filePath = resolvePath(params.folder, params.key);
   try {
     await unlink(filePath);
   } catch (err) {

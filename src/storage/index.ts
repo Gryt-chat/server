@@ -1,7 +1,7 @@
 import { Readable } from "stream";
 
 interface PutObjectCommon {
-  bucket: string;
+  folder: string;
   key: string;
   contentType?: string;
   aclPublicRead?: boolean;
@@ -14,7 +14,7 @@ export type PutObjectParams =
   | (PutObjectCommon & { sourcePath: string; body?: never });
 
 export interface GetObjectParams {
-  bucket: string;
+  folder: string;
   key: string;
   range?: string;
 }
@@ -27,16 +27,16 @@ export interface GetObjectResult {
 }
 
 interface StorageBackend {
-  ensureBucket(bucket: string): Promise<void>;
+  ensureFolder(folder: string): Promise<void>;
   putObject(params: PutObjectParams): Promise<void>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getObject(params: GetObjectParams): Promise<any>;
-  getObjectSignedUrl(params: { bucket: string; key: string; expiresInSeconds?: number }): Promise<string>;
-  deleteObject(params: { bucket: string; key: string }): Promise<void>;
+  getObjectSignedUrl(params: { folder: string; key: string; expiresInSeconds?: number }): Promise<string>;
+  deleteObject(params: { folder: string; key: string }): Promise<void>;
 }
 
 /** The image worker defaults to the same name, so the two agree when neither is told. */
-export const DEFAULT_FILESYSTEM_BUCKET = "gryt";
+export const DEFAULT_UPLOADS_FOLDER = "gryt";
 
 let _backend: StorageBackend | null = null;
 
@@ -60,7 +60,7 @@ export function leftoverS3Settings(): string[] {
  * came over from S3, because the copy kept the bucket's name; everywhere else it's "gryt".
  */
 export function uploadsFolder(): string {
-  return (process.env.S3_BUCKET || "").trim() || DEFAULT_FILESYSTEM_BUCKET;
+  return (process.env.S3_BUCKET || "").trim() || DEFAULT_UPLOADS_FOLDER;
 }
 
 /** Uploads turned off by whoever runs the server. DISABLE_S3 is the old name. */
@@ -80,8 +80,8 @@ export function initStorage(): void {
   _backend = fs;
 }
 
-export function ensureBucket(bucket: string): Promise<void> {
-  return getBackend().ensureBucket(bucket);
+export function ensureFolder(folder: string): Promise<void> {
+  return getBackend().ensureFolder(folder);
 }
 
 export function putObject(params: PutObjectParams): Promise<void> {
@@ -111,11 +111,11 @@ export async function getObject(params: GetObjectParams): Promise<GetObjectResul
   };
 }
 
-export function getObjectSignedUrl(params: { bucket: string; key: string; expiresInSeconds?: number }): Promise<string> {
+export function getObjectSignedUrl(params: { folder: string; key: string; expiresInSeconds?: number }): Promise<string> {
   return getBackend().getObjectSignedUrl(params);
 }
 
-export function deleteObject(params: { bucket: string; key: string }): Promise<void> {
+export function deleteObject(params: { folder: string; key: string }): Promise<void> {
   return getBackend().deleteObject(params);
 }
 
