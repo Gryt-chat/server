@@ -77,6 +77,9 @@ const clampBytesAllowingZero = (v: number | null | undefined, min: number, max: 
   return clampBytes(v, min, max);
 };
 
+// Only the icon upload and the Discord bridge make icon keys; /icon reads whatever is stored here.
+const ICON_KEY = /^server-icons\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
+
 export async function applyServerSettings(
   patch: SettingsPatch,
   actor: SettingsActor
@@ -84,7 +87,9 @@ export async function applyServerSettings(
   const displayName = typeof patch.displayName === "string" ? patch.displayName.trim().slice(0, 80) : undefined;
   const description = typeof patch.description === "string" ? patch.description.trim().slice(0, 300) : undefined;
   const iconText = typeof patch.iconUrl === "string" ? patch.iconUrl.trim().slice(0, 500) : undefined;
-  const iconUrl = patch.iconUrl === null ? null : iconText;
+  let iconUrl: string | null | undefined;
+  if (patch.iconUrl === null) iconUrl = null;
+  else if (iconText === "" || (iconText && ICON_KEY.test(iconText))) iconUrl = iconText;
 
   const avatarMaxBytes = clampBytes(patch.avatarMaxBytes, 256 * 1024, 200 * 1024 * 1024);
   const uploadMaxBytes = clampBytesAllowingZero(patch.uploadMaxBytes, 256 * 1024, Number.MAX_SAFE_INTEGER);

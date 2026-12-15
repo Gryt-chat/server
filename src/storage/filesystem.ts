@@ -1,6 +1,6 @@
 import { createReadStream, existsSync } from "fs";
 import { copyFile, mkdir, readFile, stat, unlink, writeFile } from "fs/promises";
-import { dirname, join } from "path";
+import { dirname, join, resolve, sep } from "path";
 import { Readable } from "stream";
 
 import { RangeNotSatisfiableError, resolveByteRange } from "../utils/byteRange";
@@ -16,8 +16,12 @@ function getDataDir(): string {
   return dataDir;
 }
 
+// Keys can come from stored settings, so one that leaves its bucket is refused rather than read.
 function resolvePath(bucket: string, key: string): string {
-  return join(getDataDir(), bucket, key);
+  const root = resolve(getDataDir(), bucket);
+  const path = resolve(root, key);
+  if (!path.startsWith(root + sep)) throw new Error("Storage key is outside its bucket.");
+  return path;
 }
 
 export async function ensureBucket(bucket: string): Promise<void> {
