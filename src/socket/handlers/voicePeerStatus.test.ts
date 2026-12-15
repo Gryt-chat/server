@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-restricted-types -- the fake socket and io are cast through unknown; they only have what the voice handlers read */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
