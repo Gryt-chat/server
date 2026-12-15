@@ -27,7 +27,7 @@ describe("setIcon", () => {
     assert.ok(result.ok, result.ok ? "" : result.message);
 
     assert.equal((await getServerConfig())?.icon_url, result.key);
-    const stored = await getObjectAsBuffer({ bucket: uploadsFolder(), key: result.key });
+    const stored = await getObjectAsBuffer({ folder: uploadsFolder(), key: result.key });
     const meta = await sharp(stored).metadata();
     assert.equal(meta.width, 256);
     assert.equal(meta.height, 256);

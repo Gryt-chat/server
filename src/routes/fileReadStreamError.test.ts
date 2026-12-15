@@ -23,7 +23,7 @@ import { uploadsRouter } from "./uploads";
 /** GRYT-1444: Garage's checksum error arrived after the last byte, and with no listener
     on the body it was an uncaught exception that ended the process. */
 
-const BUCKET = "gryt-test";
+const FOLDER = "gryt-test";
 const BODY = "0123456789abcdefghij";
 
 let dir: string;
@@ -60,7 +60,7 @@ async function download(): Promise<{ status: number; body: string | Error }> {
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), "gryt-streamerr-"));
   process.env.DATA_DIR = dir;
-  process.env.S3_BUCKET = BUCKET;
+  process.env.S3_BUCKET = FOLDER;
   process.env.STORAGE_BACKEND = "filesystem";
   await initSqlite();
   storage.initStorage();
@@ -78,7 +78,7 @@ before(async () => {
 
   fileId = randomUUID();
   const key = `uploads/${fileId}.bin`;
-  await storage.putObject({ bucket: BUCKET, key, body: BODY, contentType: "application/octet-stream" });
+  await storage.putObject({ folder: FOLDER, key, body: BODY, contentType: "application/octet-stream" });
   await insertFile({
     file_id: fileId, s3_key: key, mime: "video/mp4", size: BODY.length, width: null, height: null,
     thumbnail_key: null, original_name: "clip.mp4", uploaded_by_server_user_id: alice.serverUserId,

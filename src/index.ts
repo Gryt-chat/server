@@ -30,7 +30,7 @@ import { verifyAccessToken } from "./utils/jwt";
 import { probeSqliteWrite } from "./db/sqlite/connection";
 import { createDatabaseHealth } from "./utils/databaseHealth";
 
-import { ensureBucket, getObject, initStorage, leftoverS3Settings, uploadsDisabled, uploadsFolder } from "./storage";
+import { ensureFolder, getObject, initStorage, leftoverS3Settings, uploadsDisabled, uploadsFolder } from "./storage";
 import { importFromS3, needsS3Import, s3SourceFromEnv } from "./storage/importFromS3";
 import { serverRouter } from "./routes/server";
 import { messagesRouter } from "./routes/messages";
@@ -129,9 +129,9 @@ const storageReady = (async () => {
   }
   initStorage();
   await clearLinkHistoryOnStart();
-  const bucket = uploadsFolder();
-  await ensureBucket(bucket);
-  consola.success(`Uploads are stored in ${bucket} under DATA_DIR`);
+  const folder = uploadsFolder();
+  await ensureFolder(folder);
+  consola.success(`Uploads are stored in ${folder} under DATA_DIR`);
 })().catch((e) => consola.error("Storage initialization failed", e));
 
 // Clients pin this on first join. Generated here so a failure is visible at
@@ -317,7 +317,7 @@ app.get("/icon", httpRateLimit("http:public", RL_HTTP_PUBLIC), async (req, res) 
     }
 
     const obj = await getObject({
-      bucket: uploadsFolder(),
+      folder: uploadsFolder(),
       key: iconKey,
     });
     const body = obj.Body;

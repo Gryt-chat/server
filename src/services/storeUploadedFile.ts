@@ -41,7 +41,7 @@ function positiveInt(n: number | null | undefined): number | null {
  * importer stores a picture through the same checks and the same image job.
  */
 export async function storeUploadedFile(input: {
-  bucket: string;
+  folder: string;
   path: string;
   size: number;
   mimetype: string | undefined;
@@ -56,7 +56,7 @@ export async function storeUploadedFile(input: {
   fileId?: string;
 }): Promise<StoreUploadedFileResult> {
   const fileId = input.fileId ?? uuidv4();
-  const { bucket, path, size } = input;
+  const { folder, path, size } = input;
 
   // The bytes over the label: a picture or video sent as anything else still goes to the worker.
   const sniffed = input.sealed ? null : sniffMedia(await readHead(path));
@@ -97,7 +97,7 @@ export async function storeUploadedFile(input: {
 
     const body = Buffer.from(svg.svg, "utf8");
     const svgKey = `uploads/${fileId}.svg`;
-    await putObject({ bucket, key: svgKey, body, contentType: "image/svg+xml" });
+    await putObject({ folder, key: svgKey, body, contentType: "image/svg+xml" });
 
     await insertFile({
       file_id: fileId,
@@ -146,7 +146,7 @@ export async function storeUploadedFile(input: {
 
   // The whole point of the exercise: the bytes go from the temp file
   // to storage without the process ever holding them.
-  await putObject({ bucket, key, sourcePath: path, contentType: storedMime });
+  await putObject({ folder, key, sourcePath: path, contentType: storedMime });
 
   // Headers only, never a decode. The client's claim is the fallback, as it
   // is for images, and only counts when it gives both sides.

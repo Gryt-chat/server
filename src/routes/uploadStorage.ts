@@ -3,7 +3,7 @@ import mime from "mime-types";
 /** A sealed upload cannot be validated, so its content type is replaced rather
     than trusted and its filename is dropped. */
 export interface UploadStorage {
-  /** Where the bytes go in the bucket. */
+  /** Where the bytes go in the folder. */
   key: string;
   /** What the `files` row records, and what the download route serves as. */
   storedMime: string;

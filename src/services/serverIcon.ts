@@ -21,9 +21,9 @@ const INVALID = "Could not process image. Please upload a valid PNG/JPEG/WebP/GI
 
 /** Best effort: the config is already updated, so a failure leaves a few
     kilobytes rather than failing the request. */
-export function deletePreviousIcon(bucket: string, key: string | null | undefined): void {
+export function deletePreviousIcon(folder: string, key: string | null | undefined): void {
   if (!key) return;
-  deleteObject({ bucket, key }).catch((e) =>
+  deleteObject({ folder, key }).catch((e) =>
     consola.warn("previous icon delete failed", { key, error: e }),
   );
 }
@@ -35,7 +35,7 @@ export async function saveRasterServerIcon(
   safeHost: string,
   actorServerUserId: string | null,
 ): Promise<ServerIconResult> {
-  const bucket = uploadsFolder();
+  const folder = uploadsFolder();
   const isAnimated =
     iconMime === "image/gif" ||
     iconMime === "image/webp" ||
@@ -93,10 +93,10 @@ export async function saveRasterServerIcon(
 
   const key = `server-icons/${safeHost}/${uuidv4()}.${fromWorker ? fromWorker.ext : outExt}`;
   try {
-    await putObject({ bucket, key, body: out, contentType: fromWorker ? fromWorker.mime : outMime });
+    await putObject({ folder, key, body: out, contentType: fromWorker ? fromWorker.mime : outMime });
   } catch (e) {
     const raw = e instanceof Error ? e.message : "";
-    consola.error("icon upload s3 error", { bucket, key, message: raw });
+    consola.error("icon upload s3 error", { folder, key, message: raw });
     return { ok: false, status: 502, error: "s3_error", message: storageErrorMessage(raw, "Icon") };
   }
 
@@ -105,7 +105,7 @@ export async function saveRasterServerIcon(
     iconUrl: key, // stored as S3 key; GET /icon streams the object
     isConfigured: true,
   });
-  deletePreviousIcon(bucket, previousIcon);
+  deletePreviousIcon(folder, previousIcon);
 
   insertServerAudit({
     actorServerUserId,

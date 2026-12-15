@@ -53,7 +53,7 @@ discordAvatarRouter.get("/:user/:file/:sig.png", (req, res, next) => {
       res.status(404).end();
       return;
     }
-    const raw = await getObjectAsBuffer({ bucket: uploadsFolder(), key: objectKey });
+    const raw = await getObjectAsBuffer({ folder: uploadsFolder(), key: objectKey });
     const png = await sharp(raw, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS }).resize(128, 128, { fit: "cover" }).png().toBuffer();
     res.setHeader("Content-Type", "image/png");
     res.setHeader("Cache-Control", "public, max-age=86400");

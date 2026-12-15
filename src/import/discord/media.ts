@@ -34,7 +34,7 @@ export const uploadPathMedia: ImportMedia = {
     const maxBytes = typeof cfg?.upload_max_bytes === "number" ? cfg.upload_max_bytes : DEFAULT_UPLOAD_MAX_BYTES;
 
     const result = await storeUploadedFile({
-      bucket: uploadsFolder(),
+      folder: uploadsFolder(),
       path,
       size: info.size,
       mimetype,
@@ -60,7 +60,7 @@ export const uploadPathMedia: ImportMedia = {
     const jobId = uuidv4();
     const rawKey = `emoji_raw/${jobId}`;
     const bytes = await readFile(path);
-    await putObject({ bucket: uploadsFolder(), key: rawKey, body: bytes, contentType });
+    await putObject({ folder: uploadsFolder(), key: rawKey, body: bytes, contentType });
     await insertEmojiJob({
       job_id: jobId,
       name,

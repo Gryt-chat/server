@@ -151,7 +151,7 @@ describe("uploads with a worker that clears quarantine", () => {
     const waiting = read(bob, fileId);
     const fresh = Buffer.from("written out again by the worker");
     setTimeout(() => {
-      void putObject({ bucket: "gryt-test", key: `avatars/${fileId}.avif`, body: fresh, contentType: "image/avif" }).then(() =>
+      void putObject({ folder: "gryt-test", key: `avatars/${fileId}.avif`, body: fresh, contentType: "image/avif" }).then(() =>
         getSqliteDb().prepare("UPDATE files SET s3_key = ?, mime = ?, size = ? WHERE file_id = ?").run(`avatars/${fileId}.avif`, "image/avif", fresh.length, fileId));
     }, 300);
     const res = await waiting;
@@ -286,7 +286,7 @@ describe("uploads with a worker that clears quarantine", () => {
     const fake = setInterval(() => {
       const row = getSqliteDb().prepare("SELECT file_id FROM files WHERE s3_key LIKE 'quarantine/emojis/%' LIMIT 1").get() as { file_id: string } | undefined;
       if (!row) return;
-      void putObject({ bucket: "gryt-test", key: `emojis/${row.file_id}.avif`, body: Buffer.from("worker copy"), contentType: "image/avif" }).then(() =>
+      void putObject({ folder: "gryt-test", key: `emojis/${row.file_id}.avif`, body: Buffer.from("worker copy"), contentType: "image/avif" }).then(() =>
         workerWritesOut(row.file_id, `emojis/${row.file_id}.avif`, "image/avif"));
     }, 50);
     try {

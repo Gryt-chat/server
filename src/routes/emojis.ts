@@ -66,7 +66,7 @@ emojisRouter.post(
     consola.debug("[EmojiUpload] POST /api/emojis — serverUserId:", serverUserId);
     if (!serverUserId) { res.status(401).json({ error: "auth_required" }); return; }
 
-    const bucket = uploadsFolder();
+    const folder = uploadsFolder();
 
     Promise.resolve()
       .then(async () => {
@@ -167,7 +167,7 @@ emojisRouter.post(
             const existingEmoji = usedNames.has(entry.name) ? await getEmoji(entry.name) : null;
             if (existingEmoji) {
               consola.debug("[EmojiUpload] Replacing existing emoji:", entry.name);
-              await deleteObject({ bucket, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
+              await deleteObject({ folder, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
             }
             consola.debug("[EmojiUpload] Processing image:", { name: entry.name, mime: entry.mime, bufferSize: entry.buffer.length });
             const { processed, ext, contentType } = await processEmojiToOptimizedImage(entry.buffer, entry.mime.toLowerCase());
@@ -175,8 +175,8 @@ emojisRouter.post(
 
             const fileId = uuidv4();
             const key = `emojis/${entry.name}.${ext}`;
-            consola.debug("[EmojiUpload] Uploading to S3:", { key, bucket, contentType, size: processed.length });
-            await putObject({ bucket, key, body: processed, contentType });
+            consola.debug("[EmojiUpload] Uploading to S3:", { key, folder, contentType, size: processed.length });
+            await putObject({ folder, key, body: processed, contentType });
             consola.debug("[EmojiUpload] S3 upload done:", key);
 
             consola.debug("[EmojiUpload] Inserting into DB:", { name: entry.name, fileId, key, serverUserId });
@@ -223,14 +223,14 @@ emojisRouter.get(
     const name = String(req.params.name);
     if (!name) { res.status(400).json({ error: "name_required" }); return; }
 
-    const bucket = uploadsFolder();
+    const folder = uploadsFolder();
 
     Promise.resolve()
       .then(async () => {
         const emoji = await getEmoji(name);
         if (!emoji) { res.status(404).json({ error: "not_found" }); return; }
 
-        const obj = await getObject({ bucket, key: emoji.s3_key });
+        const obj = await getObject({ folder, key: emoji.s3_key });
         const body = obj.Body;
         if (!body) { res.status(502).json({ error: "s3_error" }); return; }
 
@@ -299,7 +299,7 @@ emojisRouter.delete(
     const serverUserId = req.tokenPayload?.serverUserId;
     if (!serverUserId) { res.status(401).json({ error: "auth_required" }); return; }
 
-    const bucket = uploadsFolder();
+    const folder = uploadsFolder();
 
     Promise.resolve()
       .then(async () => {
@@ -314,8 +314,8 @@ emojisRouter.delete(
         let deleted = 0;
         for (const emoji of allEmojis) {
           try {
-            if (bucket) {
-              await deleteObject({ bucket, key: emoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
+            if (folder) {
+              await deleteObject({ folder, key: emoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
             }
             await deleteEmoji(emoji.name);
             deleted++;
@@ -351,9 +351,9 @@ emojisRouter.delete(
           return;
         }
 
-        const bucket = uploadsFolder();
-        if (bucket) {
-          await deleteObject({ bucket, key: emoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
+        const folder = uploadsFolder();
+        if (folder) {
+          await deleteObject({ folder, key: emoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
         }
 
         await deleteEmoji(name);

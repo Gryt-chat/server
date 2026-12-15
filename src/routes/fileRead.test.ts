@@ -30,7 +30,7 @@ import { uploadsRouter } from "./uploads";
  * id gets, or the refusal confirms the id exists.
  */
 
-const BUCKET = "gryt-test";
+const FOLDER = "gryt-test";
 const BODY = "0123456789abcdefghij";
 
 let dir: string;
@@ -57,7 +57,7 @@ function fileToken(who: Member): string {
 async function storedFile(uploader: Member): Promise<string> {
   const fileId = randomUUID();
   const key = `uploads/${fileId}.bin`;
-  await putObject({ bucket: BUCKET, key, body: BODY, contentType: "application/octet-stream" });
+  await putObject({ folder: FOLDER, key, body: BODY, contentType: "application/octet-stream" });
   await insertFile({
     file_id: fileId, s3_key: key, mime: "video/mp4", size: BODY.length, width: null, height: null,
     thumbnail_key: null, original_name: "clip.mp4", uploaded_by_server_user_id: uploader.serverUserId,
@@ -73,7 +73,7 @@ function read(fileId: string, who: Member | null, headers: Record<string, string
 before(async () => {
   dir = mkdtempSync(join(tmpdir(), "gryt-fileread-"));
   process.env.DATA_DIR = dir;
-  process.env.S3_BUCKET = BUCKET;
+  process.env.S3_BUCKET = FOLDER;
   process.env.STORAGE_BACKEND = "filesystem";
   await initSqlite();
   initStorage();

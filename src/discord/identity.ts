@@ -18,12 +18,12 @@ export async function takeDiscordIdentity(guild: Guild, assets: ReturnType<typeo
     try {
       const body = await sharp(found.path, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS }).resize(256, 256, { fit: "cover" }).avif().toBuffer();
       key = `server-icons/discord-bridge/${uuidv4()}.avif`;
-      await putObject({ bucket: uploadsFolder(), key, body, contentType: "image/avif" });
+      await putObject({ folder: uploadsFolder(), key, body, contentType: "image/avif" });
     } catch (e) {
       consola.warn("[DiscordBridge] couldn't store the Discord icon", e);
       key = null;
     }
   }
   await updateServerConfig({ displayName: guild.name.slice(0, 100), ...(key ? { iconUrl: key } : {}), isConfigured: true });
-  if (key && previous && previous !== key) await deleteObject({ bucket: uploadsFolder(), key: previous }).catch(() => undefined);
+  if (key && previous && previous !== key) await deleteObject({ folder: uploadsFolder(), key: previous }).catch(() => undefined);
 }

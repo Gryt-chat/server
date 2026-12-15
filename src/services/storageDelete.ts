@@ -6,15 +6,15 @@ import { resendMessagesWithFile } from "./chatAttachmentSettle";
 
 /** Deletes files an owner picked: the bytes go, the row stays marked so its messages say "Deleted". */
 export async function deleteStoredFiles(fileIds: string[]): Promise<{ deleted: number; bytes: number }> {
-  const bucket = uploadsFolder();
+  const folder = uploadsFolder();
   let deleted = 0;
   let bytes = 0;
   for (const id of fileIds) {
     const file = await getFile(id);
     if (!file || file.deleted_at) continue;
     try {
-      await deleteObject({ bucket, key: file.s3_key });
-      if (file.thumbnail_key) await deleteObject({ bucket, key: file.thumbnail_key }).catch(() => undefined);
+      await deleteObject({ folder, key: file.s3_key });
+      if (file.thumbnail_key) await deleteObject({ folder, key: file.thumbnail_key }).catch(() => undefined);
     } catch (err) {
       consola.warn(`[storage] Could not delete ${id}, left as it was`, err);
       continue;

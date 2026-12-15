@@ -88,7 +88,7 @@ const setAvatar = (webhookId: string, fileId: string | null) =>
 
 /** The dimensions of what storage actually holds, rather than what the row says. */
 async function storedSize(key: string): Promise<[number | undefined, number | undefined]> {
-  const obj = await getObject({ bucket: "gryt-test", key });
+  const obj = await getObject({ folder: "gryt-test", key });
   const chunks: Buffer[] = [];
   for await (const chunk of obj.Body as Readable) chunks.push(chunk as Buffer);
   const meta = await sharp(Buffer.concat(chunks)).metadata();

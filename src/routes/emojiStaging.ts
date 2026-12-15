@@ -54,7 +54,7 @@ export function registerStagingRoutes(router: Router): void {
       consola.debug("[EmojiStage] POST /api/emojis/stage — serverUserId:", serverUserId);
       if (!serverUserId) { res.status(401).json({ error: "auth_required" }); return; }
 
-      const bucket = uploadsFolder();
+      const folder = uploadsFolder();
 
       Promise.resolve()
         .then(async () => {
@@ -145,7 +145,7 @@ export function registerStagingRoutes(router: Router): void {
             const jobId = uuidv4();
             const rawKey = `emoji_raw/${jobId}`;
             try {
-              await putObject({ bucket, key: rawKey, body: entry.buffer, contentType: entry.mime });
+              await putObject({ folder, key: rawKey, body: entry.buffer, contentType: entry.mime });
               await insertEmojiJob({
                 job_id: jobId,
                 name: entry.name,

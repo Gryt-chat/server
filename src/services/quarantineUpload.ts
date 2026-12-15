@@ -10,7 +10,7 @@ export type QuarantineUse = "avatars" | "banners" | "uploads";
 /** Stored as sent but out of reach: no route serves a quarantine key. The worker writes
     it out again and moves the row, and the original is deleted then (GRYT-1664). */
 export async function quarantineUpload(input: {
-  bucket: string;
+  folder: string;
   use: QuarantineUse;
   bytes: Buffer;
   mime: string;
@@ -19,7 +19,7 @@ export async function quarantineUpload(input: {
 }): Promise<{ fileId: string; key: string }> {
   const fileId = uuidv4();
   const key = `${QUARANTINE_PREFIX}${input.use}/${fileId}`;
-  await putObject({ bucket: input.bucket, key, body: input.bytes, contentType: input.mime });
+  await putObject({ folder: input.folder, key, body: input.bytes, contentType: input.mime });
   await insertFile({
     file_id: fileId,
     s3_key: key,

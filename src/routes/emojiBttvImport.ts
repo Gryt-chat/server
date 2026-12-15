@@ -216,7 +216,7 @@ export function registerBttvRoutes(router: Router): void {
       const serverUserId = req.tokenPayload?.serverUserId;
       if (!serverUserId) { res.status(401).json({ error: "auth_required" }); return; }
 
-      const bucket = uploadsFolder();
+      const folder = uploadsFolder();
 
       const emotes: BttvEmoteInput[] = req.body?.emotes;
       if (!Array.isArray(emotes) || emotes.length === 0) {
@@ -246,7 +246,7 @@ export function registerBttvRoutes(router: Router): void {
               const existingEmoji = usedNames.has(name) ? await getEmoji(name) : null;
               if (existingEmoji) {
                 consola.debug("[BttvImport] Replacing existing emoji:", name);
-                await deleteObject({ bucket, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
+                await deleteObject({ folder, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
               }
 
               const cdnResp = await fetch(`${BTTV_CDN}/${emote.id}/3x`);
@@ -262,7 +262,7 @@ export function registerBttvRoutes(router: Router): void {
 
               const fileId = uuidv4();
               const key = `emojis/${name}.${ext}`;
-              await putObject({ bucket, key, body: processed, contentType });
+              await putObject({ folder, key, body: processed, contentType });
               await insertEmoji({ name, file_id: fileId, s3_key: key, uploaded_by_server_user_id: serverUserId });
 
               usedNames.add(name);
