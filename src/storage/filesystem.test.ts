@@ -6,7 +6,7 @@ import { after, before, describe, it } from "node:test";
 import { Readable } from "node:stream";
 
 import { RangeNotSatisfiableError } from "../utils/byteRange";
-import { getObject, initFilesystem, putObject } from "./filesystem";
+import { deleteObject, getObject, initFilesystem, putObject } from "./filesystem";
 
 const SIZE = 1024 * 1024;
 const bucket = "uploads";
@@ -79,5 +79,25 @@ describe("filesystem getObject with a Range", () => {
 
   it("refuses a range of an empty file", async () => {
     await assert.rejects(getObject({ bucket, key: "uploads/empty.bin", range: "bytes=0-" }), RangeNotSatisfiableError);
+  });
+});
+
+describe("filesystem keys", () => {
+  it("refuses a key that leaves its bucket", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gryt-keys-"));
+    const previous = process.env.DATA_DIR;
+    process.env.DATA_DIR = dir;
+    initFilesystem();
+    try {
+      for (const key of ["../outside.txt", "a/../../outside.txt", join(dir, "outside.txt")]) {
+        await assert.rejects(getObject({ bucket, key }), /outside its bucket/, key);
+        await assert.rejects(putObject({ bucket, key, body: Buffer.from("x") }), /outside its bucket/, key);
+        await assert.rejects(deleteObject({ bucket, key }), /outside its bucket/, key);
+      }
+    } finally {
+      if (previous === undefined) delete process.env.DATA_DIR;
+      else process.env.DATA_DIR = previous;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
