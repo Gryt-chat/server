@@ -88,6 +88,18 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
     broadcastMemberList(io, clientsInfo, serverId);
   }
 
+  // Clients report peers they see in their own call; only someone in that call may report them.
+  function setPeerConnected(streamId: string, connected: boolean): void {
+    const me = clientsInfo[clientId];
+    if (typeof streamId !== "string" || !streamId || !me?.hasJoinedChannel || !me.voiceChannelId) return;
+    const peer = Object.values(clientsInfo).find((ci) => ci.streamID === streamId);
+    if (!peer?.hasJoinedChannel || peer.voiceChannelId !== me.voiceChannelId) return;
+    if (!!peer.isConnectedToVoice === connected) return;
+    peer.isConnectedToVoice = connected;
+    syncAllClients(io, clientsInfo);
+    broadcastMemberList(io, clientsInfo, serverId);
+  }
+
   /** The voice rooms this socket is in other than `keep`. A switch leaves the
       channel it came from behind, and `socket.rooms` is the only record of it. */
   function stalePeerRooms(keep: string): string[] {
@@ -588,23 +600,8 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
       }
     },
 
-    'voice:peer:connected': (streamId: string) => {
-      const c = Object.keys(clientsInfo).find((id) => clientsInfo[id].streamID === streamId);
-      if (c && clientsInfo[c]) {
-        clientsInfo[c].isConnectedToVoice = true;
-        syncAllClients(io, clientsInfo);
-        broadcastMemberList(io, clientsInfo, serverId);
-      }
-    },
-
-    'voice:peer:disconnected': (streamId: string) => {
-      const c = Object.keys(clientsInfo).find((id) => clientsInfo[id].streamID === streamId);
-      if (c && clientsInfo[c]) {
-        clientsInfo[c].isConnectedToVoice = false;
-        syncAllClients(io, clientsInfo);
-        broadcastMemberList(io, clientsInfo, serverId);
-      }
-    },
+    'voice:peer:connected': (streamId: string) => setPeerConnected(streamId, true),
+    'voice:peer:disconnected': (streamId: string) => setPeerConnected(streamId, false),
 
     'voice:disconnect:user': async (payload: { accessToken: string; targetServerUserId: string }) => {
       try {
