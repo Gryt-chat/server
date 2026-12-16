@@ -30,6 +30,7 @@ import {
   deletePermissionTemplate,
   resolveChannelScopes,
   setChannelLook,
+  isConversationId,
 } from "../../db";
 import { type ChannelPoster, normaliseChannelColor, normaliseChannelPoster } from "../../utils/channelPoster";
 import { CHANNEL_PERMISSIONS } from "../../constants/permissions";
@@ -308,6 +309,10 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         if (!auth) return;
 
         const channelId = (payload.channelId?.trim() || `chan_${randomUUID().slice(0, 10)}`);
+        if (isConversationId(channelId.toLowerCase())) {
+          socket.emit("server:error", { error: "invalid_channel_id", message: "Channel ids cannot start with dm_." });
+          return;
+        }
 
         /* A new channel needs a sidebar row or nobody sees it. An edit adds
            nothing, so a rename cannot undo one deliberately taken out. */
