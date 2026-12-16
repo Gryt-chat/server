@@ -875,6 +875,11 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
         const reassignTo = (await getRoleDefinition(requested))
           ? requested
           : cfg?.default_role_account || FALLBACK_ROLE_ID;
+        const target = await getRoleDefinition(reassignTo);
+        if (reassignTo === OWNER_ROLE_ID || !target || target.rank >= auth.rank) {
+          socket.emit("server:error", { error: "forbidden", message: "Cannot move members to a role at or above your own." });
+          return;
+        }
 
         const { moved } = await deleteRoleDefinition(roleId, reassignTo);
 
