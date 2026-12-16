@@ -171,3 +171,12 @@ describe("a new voice channel has its own text chat (GRYT-1897)", () => {
     assert.equal(await textInVoice("t-plain"), false);
   });
 });
+
+describe("a channel id cannot take a DM id", () => {
+  it("refuses an id that starts with dm_", async () => {
+    await handlers["server:channels:upsert"]({ accessToken, channelId: "dm_0123456789abcdef0123456789abcdef", name: "x", type: "text" });
+    await handlers["server:channels:upsert"]({ accessToken, channelId: "DM_g0123", name: "x", type: "text" });
+    const ids = (await listServerChannels()).map((c) => c.channel_id.toLowerCase());
+    assert.ok(!ids.some((id) => id.startsWith("dm_")));
+  });
+});

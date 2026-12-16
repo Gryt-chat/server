@@ -39,6 +39,7 @@ import {
   DEFAULT_MAX_ATTACHMENTS_PER_MESSAGE as MAX_ATTACHMENTS_PER_MESSAGE,
   blockersOfSender,
   blockedServerIdsFor,
+  isConversationId,
   getAllRegisteredUsers,
   listRoleDefinitions,
   recordMentions,
@@ -1068,7 +1069,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         // By stored type: the live check only knows a voice channel while someone is in it.
         const [visible, channels] = await Promise.all([visibleChannelIds(userId, info?.grytUserId), listServerChannels()]);
         const textChannels = new Set(channels.filter((c) => c.type === "text").map((c) => c.channel_id));
-        let conversationIds = [...visible].filter((id) => textChannels.has(id));
+        let conversationIds = [...visible].filter((id) => textChannels.has(id) && !isConversationId(id.toLowerCase()));
         if (typeof payload.conversationId === "string") {
           conversationIds = conversationIds.includes(payload.conversationId) ? [payload.conversationId] : [];
         }
