@@ -43,8 +43,9 @@ const OG_IMAGE_RE =
   /<meta\s+property="og:image"\s+content="(https:\/\/cdn\d*\.emoji\.gg\/emojis\/[^"]+)"/;
 const OG_TITLE_RE = /<meta\s+property="og:title"\s+content="([^"]*)"/;
 
-/** The profile's own count, used to stop paging without an extra empty request. */
-const USER_COUNT_RE = /Emojis\s*<span[^>]*>\s*([\d,]+)\s*<\/span>/;
+/** The profile's own count, used to stop paging without an extra empty request.
+    An earlier "Emojis <span>0" is the viewer's collection, hence the class. */
+const USER_COUNT_RE = /Emojis\s*<span[^>]*\beg-creator-tab-count\b[^>]*>\s*([\d,]+)\s*<\/span>/;
 
 export interface EmojiGgEmote {
   /** The emoji.gg slug, which is also the CDN filename without its extension. */
@@ -138,6 +139,53 @@ function dedupe(emotes: EmojiGgEmote[]): EmojiGgEmote[] {
   });
 }
 
+export interface UserListing {
+  title: string;
+  total: number | null;
+  truncated: boolean;
+  emotes: EmojiGgEmote[];
+}
+
+/** Null when the profile itself did not load. */
+export async function readUserPages(
+  username: string,
+  get: (url: string) => Promise<string | null> = fetchPage,
+  delayMs = PAGE_DELAY_MS,
+): Promise<UserListing | null> {
+  const collected: EmojiGgEmote[] = [];
+  const seen = new Set<string>();
+  let expected: number | null = null;
+  let truncated = false;
+
+  for (let page = 0; page < MAX_USER_PAGES; page++) {
+    const html = await get(`${BASE}/user/${encodeURIComponent(username)}?page=${page}&sort=recent`);
+    if (html === null) {
+      if (page === 0) return null;
+      break;
+    }
+
+    if (expected === null) {
+      const count = USER_COUNT_RE.exec(html);
+      if (count) expected = Number(count[1].replace(/,/g, ""));
+    }
+
+    const fresh = parseUserPage(html).filter((e) => !seen.has(e.id));
+    for (const emote of fresh) {
+      seen.add(emote.id);
+      collected.push(emote);
+    }
+
+    // A page with nothing new on it is the end of the profile, or a redesign.
+    if (fresh.length === 0) break;
+    if (expected !== null && collected.length >= expected) break;
+    if (page + 1 >= MAX_USER_PAGES) truncated = true;
+
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+
+  return { title: username, total: expected, truncated, emotes: collected };
+}
+
 export function registerEmojiGgRoutes(router: Router): void {
   router.get(
     "/emojigg/user/:username",
@@ -150,53 +198,15 @@ export function registerEmojiGgRoutes(router: Router): void {
 
       Promise.resolve()
         .then(async () => {
-          const collected: EmojiGgEmote[] = [];
-          const seen = new Set<string>();
-          let expected: number | null = null;
-          let truncated = false;
-          let page = 0;
-
-          for (; page < MAX_USER_PAGES; page++) {
-            const html = await fetchPage(
-              `${BASE}/user/${encodeURIComponent(username)}?page=${page}&sort=recent`,
-            );
-            if (html === null) {
-              if (page === 0) {
-                res.status(404).json({
-                  error: "not_found",
-                  message: "emoji.gg did not return that profile.",
-                });
-                return;
-              }
-              break;
-            }
-
-            if (expected === null) {
-              const count = USER_COUNT_RE.exec(html);
-              if (count) expected = Number(count[1].replace(/,/g, ""));
-            }
-
-            const fresh = parseUserPage(html).filter((e) => !seen.has(e.id));
-            for (const emote of fresh) {
-              seen.add(emote.id);
-              collected.push(emote);
-            }
-
-            // A page with nothing new on it is the end of the profile — or a
-            // redesign, which looks the same from here and stops just as well.
-            if (fresh.length === 0) break;
-            if (expected !== null && collected.length >= expected) break;
-            if (page + 1 >= MAX_USER_PAGES) truncated = true;
-
-            await new Promise((resolve) => setTimeout(resolve, PAGE_DELAY_MS));
+          const listing = await readUserPages(username);
+          if (listing === null) {
+            res.status(404).json({
+              error: "not_found",
+              message: "emoji.gg did not return that profile.",
+            });
+            return;
           }
-
-          res.json({
-            title: username,
-            total: expected,
-            truncated,
-            emotes: collected,
-          });
+          res.json(listing);
         })
         .catch(next);
     },
