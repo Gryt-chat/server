@@ -64,6 +64,7 @@ async function applyWhenSettled(purpose: "avatar" | "banner", serverUserId: stri
 import { storeUploadedFile } from "../services/storeUploadedFile";
 import { workerClearsQuarantine, workerTranscodesVideo } from "../services/workerCapabilities";
 import { refusedForStorage } from "../settings/storageLimit";
+import { attachmentDisposition } from "../utils/contentDisposition";
 
 /** What a banner or avatar video may be sent as; the worker writes all of them out as AV1 MP4. */
 const VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
@@ -546,7 +547,7 @@ uploadsRouter.get(
 
         if (req.query.download === "1" || !isInlineSafe(contentType)) {
           const fileName = fileMeta.original_name || `${fileId}.${mime.extension(fileMeta.mime || "") || "bin"}`;
-          res.setHeader("Content-Disposition", `attachment; filename="${fileName.replace(/"/g, '\\"')}"`);
+          res.setHeader("Content-Disposition", attachmentDisposition(fileName));
         }
 
         if (obj.ContentRange) {
