@@ -40,6 +40,7 @@ import {
   claimBotRegistration,
   recordBotAsksMore,
   recordBotKnock,
+  listBots,
   insertServerAudit,
   setUserAccountKey,
 } from "../../db";
@@ -105,6 +106,8 @@ function warnLanOpenBehindProxy(ip: string): void {
     that swallows and logs. */
 class BotHoldsNoRole extends Error {}
 
+const MAX_PENDING_BOTS = 50;
+
 /** Only an already-approved bot gets in, and what it declares this time is
     ignored: a taken-over image cannot re-ask a question already answered. */
 async function admitBot(
@@ -168,6 +171,15 @@ async function admitBot(
       error: "bot_join_disabled",
       message: "This server does not accept bots that have not been set up by an admin.",
       canReapply: false,
+    };
+  }
+
+  if (!(await getBotById(botId)) && (await listBots()).filter((b) => b.status === "pending").length >= MAX_PENDING_BOTS) {
+    return {
+      ok: false,
+      error: "bot_queue_full",
+      message: "Too many bots are waiting for approval on this server. Try again later.",
+      canReapply: true,
     };
   }
 
