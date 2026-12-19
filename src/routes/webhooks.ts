@@ -31,6 +31,9 @@ import {
 } from "./webhookSchemas";
 import type { z } from "zod";
 
+// Above the per-webhook send limit, so only wrong-token guessing reaches it.
+export const RL_HTTP_WEBHOOK: RateLimitRule = { limit: 120, windowMs: 60_000, banMs: 60_000 };
+
 const RL_WEBHOOK_SEND: RateLimitRule = {
   limit: 30,
   windowMs: 60_000,
