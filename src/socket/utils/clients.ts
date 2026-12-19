@@ -505,6 +505,12 @@ function tellConversation(
   })();
 }
 
+/** The list as one member may see it: voice channels they can't see are blanked, as in the broadcast. */
+export async function membersSeenBy<M extends { voiceChannelId?: string }>(members: M[], serverUserId?: string, grytUserId?: string): Promise<M[]> {
+  const visible = await visibleChannelIds(serverUserId, grytUserId);
+  return members.map((m) => ({ ...m, voiceChannelId: voiceRoomFor(visible, m.voiceChannelId) }));
+}
+
 export function broadcastMemberList(io: Server, clientsInfo: Clients, instanceId: string): void {
   // Ahead of the debounce below, and not subject to it. A call view that draws
   // nobody for a fifth of a second reads as a call that failed.
