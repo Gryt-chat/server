@@ -43,6 +43,7 @@ import {
   visibleSidebarItems,
 } from "../../services/channelPermissions";
 import { resetChannelIdCache } from "../utils/conversationAccess";
+import { channelRulesRefusal } from "../utils/channelRuleEdits";
 
 const RL_SETTINGS: RateLimitRule = { limit: 30, windowMs: 60_000, scorePerAction: 1, maxScore: 20, scoreDecayMs: 3_000 };
 
@@ -489,6 +490,11 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         }
         const auth = await requireAuth(socket, payload, { permission: "manage_roles" });
         if (!auth) return;
+        const refusal = await channelRulesRefusal(auth, payload.templateId, payload.rules);
+        if (refusal) {
+          socket.emit("server:error", { error: "forbidden", message: refusal });
+          return;
+        }
 
         const scopeId = await createPermissionScope({
           scopeId: payload.templateId,
@@ -578,6 +584,12 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         const channel = channels.find((c) => c.channel_id === channelId);
         if (!channel) {
           socket.emit("server:error", { error: "not_found", message: "No such channel." });
+          return;
+        }
+
+        const refusal = payload.custom ? await channelRulesRefusal(auth, channel.permission_scope_id, payload.rules) : null;
+        if (refusal) {
+          socket.emit("server:error", { error: "forbidden", message: refusal });
           return;
         }
 
@@ -692,6 +704,12 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         const folder = items.find((i) => i.item_id === payload.folderId.trim() && i.kind === "folder");
         if (!folder) {
           socket.emit("server:error", { error: "not_found", message: "No such folder." });
+          return;
+        }
+
+        const refusal = payload.custom ? await channelRulesRefusal(auth, folder.permission_scope_id, payload.rules) : null;
+        if (refusal) {
+          socket.emit("server:error", { error: "forbidden", message: refusal });
           return;
         }
 

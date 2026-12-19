@@ -2,7 +2,7 @@ import consola from "consola";
 import type { HandlerContext, EventHandlerMap } from "./types";
 import { getUserByServerId, setUserCard, setUserWorn, updateUserNickname } from "../../db";
 import { hasPermission } from "../../services/permissions";
-import { buildMemberList, syncAllClients, broadcastMemberList } from "../utils/clients";
+import { buildMemberList, syncAllClients, broadcastMemberList, membersSeenBy } from "../utils/clients";
 import { socketMay } from "../utils/standing";
 import { looksLikeABotName } from "../../auth/identity";
 import { readWornUpdate } from "../../utils/wornString";
@@ -38,7 +38,7 @@ export function registerMemberHandlers(ctx: HandlerContext): EventHandlerMap {
 
         const members = await buildMemberList(clientsInfo);
 
-        socket.emit("members:list", members);
+        socket.emit("members:list", await membersSeenBy(members, requester.serverUserId, requester.grytUserId));
       } catch (err) {
         consola.error("members:fetch failed", err);
         socket.emit("members:error", "Failed to fetch member list");

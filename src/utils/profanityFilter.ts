@@ -55,6 +55,15 @@ function censorReplacement(length: number, style: CensorStyle): string {
   }
 }
 
+// Ids inside [](mention:...) are random and sometimes spell a listed word.
+const REFERENCE = /\]\((?:mention|role|channel):[^)\s]*\)/g;
+
+function findMatches(text: string): MatchPayload[] {
+  const raw = matcher.getAllMatches(text, true);
+  const refs = [...text.matchAll(REFERENCE)].map((m) => [m.index, m.index + m[0].length - 1]);
+  return refs.length ? raw.filter((r) => !refs.some(([a, b]) => r.startIndex <= b && r.endIndex >= a)) : raw;
+}
+
 function toMatches(raw: MatchPayload[]): ProfanityMatch[] {
   return raw.map((m) => ({
     startIndex: m.startIndex,
@@ -63,7 +72,7 @@ function toMatches(raw: MatchPayload[]): ProfanityMatch[] {
 }
 
 export function scanText(text: string): ScanResult {
-  const raw = matcher.getAllMatches(text, true);
+  const raw = findMatches(text);
   return {
     hasProfanity: raw.length > 0,
     matches: toMatches(raw),
@@ -108,7 +117,7 @@ export function processProfanity(
   }
 
   const run = (): { action: "pass"; text: string; matches?: ProfanityMatch[] } | { action: "reject" } => {
-    const raw = matcher.getAllMatches(text, true);
+    const raw = findMatches(text);
     logProfanityMatches(text, raw, mode);
 
     if (mode === "flag") {

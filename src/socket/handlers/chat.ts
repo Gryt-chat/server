@@ -1550,11 +1550,21 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           socket.emit("forum:error", { error: "automated_channel", message: "This is an automated channel — only bots and the system can post here." });
           return;
         }
-        const title = payload.title.trim().slice(0, 200);
-        const text = typeof payload.text === "string" ? payload.text.trim() : "";
+        let title = payload.title.trim().slice(0, 200);
+        let text = typeof payload.text === "string" ? payload.text.trim() : "";
         if (!title) { socket.emit("forum:error", { error: "empty_title", message: "A topic needs a title." }); return; }
         if (!text) { socket.emit("forum:error", { error: "empty_body", message: "A topic needs a first message." }); return; }
         if (text.length > MESSAGE_MAX_LENGTH) { socket.emit("forum:error", MESSAGE_TOO_LONG); return; }
+
+        const filterCfg = await getServerConfig().catch(() => null);
+        const filterMode: ProfanityMode = filterCfg?.profanity_mode ?? "off";
+        if (filterMode !== "off") {
+          const style: CensorStyle = filterCfg?.profanity_censor_style ?? "grawlix";
+          const [t, b] = await Promise.all([processProfanity(title, filterMode, style), processProfanity(text, filterMode, style)]);
+          if (t.action === "reject" || b.action === "reject") { socket.emit("forum:error", "Message blocked: contains profanity."); return; }
+          title = t.text;
+          text = b.text;
+        }
 
         const user = await getUserByServerId(auth.tokenPayload.serverUserId);
         if (!user) { socket.emit("forum:error", "User not found. Please rejoin."); return; }
