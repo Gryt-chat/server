@@ -31,6 +31,9 @@ import {
 } from "./webhookSchemas";
 import type { z } from "zod";
 
+// Above the per-webhook send limit, so only wrong-token guessing reaches it.
+export const RL_HTTP_WEBHOOK: RateLimitRule = { limit: 120, windowMs: 60_000, banMs: 60_000 };
+
 const RL_WEBHOOK_SEND: RateLimitRule = {
   limit: 30,
   windowMs: 60_000,
@@ -88,15 +91,15 @@ webhooksRouter.post(
     const { webhookId, token } = req.params as { webhookId: string; token: string };
     Promise.resolve()
       .then(async () => {
-        const rl = checkRateLimit("webhook:send", webhookId, webhookId, RL_WEBHOOK_SEND);
-        if (!rl.allowed) {
-          res.status(429).json({ error: "rate_limited", retry_after_ms: rl.retryAfterMs });
-          return;
-        }
-
         const webhook = await getWebhookByIdAndToken(webhookId, token);
         if (!webhook) {
           res.status(404).json({ error: "not_found", message: "Unknown webhook." });
+          return;
+        }
+
+        const rl = checkRateLimit("webhook:send", webhookId, webhookId, RL_WEBHOOK_SEND);
+        if (!rl.allowed) {
+          res.status(429).json({ error: "rate_limited", retry_after_ms: rl.retryAfterMs });
           return;
         }
 
