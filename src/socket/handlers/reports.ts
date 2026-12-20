@@ -4,6 +4,7 @@ import type { HandlerContext, EventHandlerMap } from "./types";
 import { requireAuth, requireOutranks, requirePermission } from "../middleware/auth";
 import { evictUser, resolveGrytUserId } from "../../moderation/evict";
 import { syncAllClients, broadcastMemberList } from "../utils/clients";
+import { emitUserPurge, readersByConversation } from "../utils/conversationReaders";
 import {
   getMessageById,
   getUserByServerId,
@@ -410,10 +411,13 @@ export function registerReportHandlers(ctx: HandlerContext): EventHandlerMap {
           // An MLS message was never here to delete, and announcing one would name the DM to everybody.
           if (payload.conversationId && (await getMessageById(payload.conversationId, payload.messageId))) {
             await deleteMessage(payload.conversationId, payload.messageId);
-            io.emit("chat:deleted", {
-              conversation_id: payload.conversationId,
-              message_id: payload.messageId,
-            });
+            const readers = (await readersByConversation([payload.conversationId], clientsInfo, sfuClient)).get(payload.conversationId) ?? [];
+            for (const cid of readers) {
+              io.sockets.sockets.get(cid)?.emit("chat:deleted", {
+                conversation_id: payload.conversationId,
+                message_id: payload.messageId,
+              });
+            }
           }
 
           insertServerAudit({
@@ -457,20 +461,16 @@ export function registerReportHandlers(ctx: HandlerContext): EventHandlerMap {
             }
           }
 
-          // Broadcast deletions to all clients
+          const readers = await readersByConversation(deletedMessages.map((d) => d.conversation_id), clientsInfo, sfuClient);
           for (const del of deletedMessages) {
-            io.emit("chat:deleted", {
-              conversation_id: del.conversation_id,
-              message_id: del.message_id,
-            });
+            for (const cid of readers.get(del.conversation_id) ?? []) {
+              io.sockets.sockets.get(cid)?.emit("chat:deleted", {
+                conversation_id: del.conversation_id,
+                message_id: del.message_id,
+              });
+            }
           }
-
-          // Also broadcast a bulk purge event so clients can do a full refresh
-          const affectedConversations = [...new Set(deletedMessages.map((d) => d.conversation_id))];
-          io.emit("chat:purge_user", {
-            sender_server_user_id: payload.senderServerUserId,
-            affected_conversations: affectedConversations,
-          });
+          emitUserPurge(io, payload.senderServerUserId, readers);
 
           // Same eviction as server:ban: an inline copy meant a ban from the
           // reports panel skipped whatever the real one learned to do.
@@ -500,7 +500,7 @@ export function registerReportHandlers(ctx: HandlerContext): EventHandlerMap {
             target: payload.senderServerUserId,
             meta: {
               deletedCount: deletedMessages.length,
-              affectedConversations,
+              affectedConversations: [...readers.keys()],
               banned: !!targetGrytUserId,
             },
           }).catch((e) => consola.warn("audit log write failed", e));
