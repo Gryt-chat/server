@@ -7,6 +7,7 @@ import { after, before, describe, it } from "node:test";
 import type { Permission } from "../../constants/permissions";
 import { upsertServerChannel } from "../../db/sqlite/channels";
 import { createPermissionScope, replacePermissionRules, setChannelPermissionScope } from "../../db/sqlite/channelScopes";
+import { blockUser } from "../../db/sqlite/blocks";
 import { initSqlite } from "../../db/sqlite/connection";
 import { insertFile, insertMessage } from "../../db/sqlite/messages";
 import { createRoleDefinition } from "../../db/sqlite/roleDefinitions";
@@ -67,6 +68,7 @@ async function search(payload: Record<string, unknown>) {
   await registerChatHandlers(h.ctx)["chat:search"](payload);
   const results = h.emitted.find((e) => e.event === "chat:search:results")?.payload as {
     items: { conversation_id: string; message_id: string }[];
+    total?: number;
     error?: string;
   };
   return results;
@@ -129,5 +131,22 @@ describe("chat:search", () => {
     assert.deepEqual(files.items.map((i) => i.conversation_id), ["cs-general"]);
     const links = await search({ query: "", has: "link" });
     assert.deepEqual(links.items.map((i) => i.conversation_id), ["cs-general"]);
+  });
+
+  it("leaves people you blocked out of the page and the total", async () => {
+    const pest = await upsertUser("account-cs-pest", "pest");
+    const post = (sender_server_id: string, text: string) =>
+      insertMessage({ conversation_id: "cs-general", sender_server_id, text, attachments: null, reactions: null } as Parameters<typeof insertMessage>[0]);
+    await post("someone", "hello from a friend");
+    await post(pest.server_user_id, "hello again");
+    await post(pest.server_user_id, "hello once more");
+    await blockUser("account-cs-member", "account-cs-pest");
+
+    const r = await search({ query: "hello" });
+    assert.equal(r.items.length, 1);
+    assert.equal(r.total, 1);
+
+    const first = await search({ query: "hello", limit: 1 });
+    assert.equal(first.items.length, 1, "a page of blocked senders came back empty");
   });
 });
