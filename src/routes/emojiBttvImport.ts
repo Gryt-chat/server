@@ -244,10 +244,6 @@ export function registerBttvRoutes(router: Router): void {
 
             try {
               const existingEmoji = usedNames.has(name) ? await getEmoji(name) : null;
-              if (existingEmoji) {
-                consola.debug("[BttvImport] Replacing existing emoji:", name);
-                await deleteObject({ folder, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
-              }
 
               const cdnResp = await fetch(`${BTTV_CDN}/${emote.id}/3x`);
               if (!cdnResp.ok) {
@@ -264,6 +260,9 @@ export function registerBttvRoutes(router: Router): void {
               const key = `emojis/${name}.${ext}`;
               await putObject({ folder, key, body: processed, contentType });
               await insertEmoji({ name, file_id: fileId, s3_key: key, uploaded_by_server_user_id: serverUserId });
+              if (existingEmoji && existingEmoji.s3_key !== key) {
+                await deleteObject({ folder, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
+              }
 
               usedNames.add(name);
               results.push({ name, file_id: fileId, ok: true });
