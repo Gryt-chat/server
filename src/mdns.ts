@@ -1,6 +1,7 @@
 import { existsSync, unlinkSync, writeFileSync } from "fs";
 import { consola } from "consola";
 
+import { isDiscoverable } from "./config/discoverable";
 import { getServerConfig } from "./db";
 
 declare module "bonjour-service" {
@@ -63,7 +64,7 @@ export async function syncMdnsAdvertising(port?: number): Promise<void> {
     const cfg = await getServerConfig();
     // No config yet means a server that has not been set up. Those should still
     // be findable, otherwise first-run setup over the LAN is impossible.
-    if (cfg && cfg.discoverable === false) discoverable = false;
+    discoverable = isDiscoverable(cfg);
   } catch (err) {
     consola.warn(
       "mDNS: could not read the discoverable flag — leaving advertising unchanged",
