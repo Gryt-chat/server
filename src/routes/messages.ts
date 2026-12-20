@@ -3,6 +3,7 @@ import type { Request, Response, NextFunction } from "express";
 import { listMessages } from "../db";
 import { requireBearerToken } from "../middleware/requireBearerToken";
 import { DENIAL_RESPONSES, resolveConversationAccess } from "../socket/utils/conversationAccess";
+import { VOICE_TEXT_OFF, voiceText } from "../socket/utils/recipients";
 
 export const messagesRouter = express.Router();
 
@@ -25,8 +26,14 @@ messagesRouter.get(
           res.status(status).json({ error, message });
           return undefined;
         }
-        return listMessages(conversationId, limit, before).then((messages) => {
-          res.json({ items: messages });
+        return voiceText(conversationId).then((on) => {
+          if (on === false) {
+            res.status(403).json({ error: "text_disabled", message: VOICE_TEXT_OFF });
+            return undefined;
+          }
+          return listMessages(conversationId, limit, before).then((messages) => {
+            res.json({ items: messages });
+          });
         });
       })
       .catch(next);

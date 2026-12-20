@@ -23,6 +23,16 @@ export function inCall(clientsInfo: Clients, serverUserId: string, channelId: st
   );
 }
 
+export const VOICE_TEXT_OFF = "Text chat is disabled in this voice channel";
+
+/** Why this person can't react, vote or edit in a voice channel's text, or null when they can. */
+export async function voiceWriteRefusal(clientsInfo: Clients, serverUserId: string, channelId: string): Promise<string | null> {
+  const on = await voiceText(channelId);
+  if (on === undefined) return null;
+  if (!on) return VOICE_TEXT_OFF;
+  return inCall(clientsInfo, serverUserId, channelId) ? null : "You must be connected to this voice channel";
+}
+
 /** Who a message here may reach. Delivery, not authorisation, but a socket that
     never proved who it is, or cannot read the channel, is not a recipient. */
 export async function recipientClientIds(

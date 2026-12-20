@@ -124,14 +124,20 @@ describe("text in a voice channel", () => {
     assert.equal(lastError(alice), "Text chat is disabled in this voice channel");
     await alice.handlers["chat:fetch"]({ conversationId: "quiet", accessToken: alice.accessToken });
     assert.equal(lastError(alice), "Text chat is disabled in this voice channel");
+    await alice.handlers["chat:pins"]({ conversationId: "quiet" });
+    assert.equal(lastError(alice), "Text chat is disabled in this voice channel");
+    await alice.handlers["thread:fetch"]({ conversationId: "quiet", threadId: "t1" });
+    assert.equal(alice.received("thread:error").at(-1), "Text chat is disabled in this voice channel");
     Object.assign(clientsInfo[alice.clientId], { voiceChannelId: "lounge" });
   });
 
-  it("is refused to someone who isn't in the call", async () => {
+  it("is refused to someone who isn't in the call, but they can read it before their join lands", async () => {
     await bob.handlers["chat:send"]({ conversationId: "lounge", text: "hi", accessToken: bob.accessToken });
     assert.equal(lastError(bob), "You must be connected to this voice channel to send messages");
+    const errors = bob.received("chat:error").length;
     await bob.handlers["chat:fetch"]({ conversationId: "lounge", accessToken: bob.accessToken });
-    assert.equal(lastError(bob), "You must be connected to this voice channel");
+    assert.equal(bob.received("chat:error").length, errors, "a fetch before the join was refused");
+    assert.ok(bob.received("chat:history").length > 0);
   });
 
   it("reaches only the people in the call", async () => {
@@ -142,5 +148,23 @@ describe("text in a voice channel", () => {
 
     await alice.handlers["chat:fetch"]({ conversationId: "lounge", accessToken: alice.accessToken });
     assert.ok(alice.received("chat:history").length > 0, "someone in the call couldn't read it");
+  });
+
+  it("takes reactions, votes and edits only from people in the call", async () => {
+    const message = alice.received("chat:new").at(-1) as { message_id: string };
+    const target = { conversationId: "lounge", messageId: message.message_id };
+    await bob.handlers["chat:react"]({ ...target, reactionSrc: "👍", accessToken: bob.accessToken });
+    assert.equal(lastError(bob), "You must be connected to this voice channel");
+    await bob.handlers["poll:vote"]({ ...target, choices: [0], accessToken: bob.accessToken });
+    assert.equal(lastError(bob), "You must be connected to this voice channel");
+
+    Object.assign(clientsInfo[alice.clientId], { hasJoinedChannel: false });
+    await alice.handlers["chat:edit"]({ ...target, text: "changed", accessToken: alice.accessToken });
+    assert.equal(lastError(alice), "You must be connected to this voice channel");
+    Object.assign(clientsInfo[alice.clientId], { hasJoinedChannel: true });
+
+    const reactions = alice.received("chat:reaction").length;
+    await alice.handlers["chat:react"]({ ...target, reactionSrc: "👍", accessToken: alice.accessToken });
+    assert.equal(alice.received("chat:reaction").length, reactions + 1, "someone in the call couldn't react");
   });
 });
