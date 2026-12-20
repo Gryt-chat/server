@@ -6,7 +6,7 @@ import { syncAllClients, broadcastMemberList } from "../utils/clients";
 import { screenSharesFrom } from "../utils/screenShares";
 import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
 import { getVoiceSeatLimit } from "../../utils/voiceSeats";
-import { insertServerAudit } from "../../db";
+import { getServerChannel, insertServerAudit } from "../../db";
 import { socketIsIdentified, socketMay as socketMayFor } from "../utils/standing";
 import {
   applyVoiceState,
@@ -377,6 +377,11 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
             message: denial.message,
             ...(access.reason === "undetermined" ? { retryAfterMs: 3000 } : {}),
           });
+          return;
+        }
+        // The configured voice channel counts as voice even without a row, as the fallback channel list shows it.
+        if (access.kind === "channel" && roomId !== (process.env.VOICE_CHANNEL_ID || "voice") && (await getServerChannel(roomId))?.type !== "voice") {
+          socket.emit("voice:room:error", { error: "not_voice", message: "That channel doesn't have voice." });
           return;
         }
         /* A one-to-one with somebody either of them blocked, with the answer a
