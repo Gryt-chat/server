@@ -14,7 +14,7 @@ import { trustedProxyHops } from "../config/clientAddress";
 import { resolveScheme } from "../config/requestScheme";
 import { requireBearerToken } from "../middleware/requireBearerToken";
 import { ensurePermission } from "../middleware/requirePermission";
-import { visibleChannelIds } from "../services/channelPermissions";
+import { mayInChannel, visibleChannelIds } from "../services/channelPermissions";
 import { fileReadVerdict } from "../services/fileAccess";
 import { resolveWebhookMedia, fallbackText, realMediaDeps, type MediaDeps } from "../services/webhookMedia";
 import { broadcastChatNew } from "../socket";
@@ -50,6 +50,21 @@ let mediaDeps: MediaDeps = realMediaDeps;
 export function setWebhookMediaDepsForTests(deps: MediaDeps | null): void {
   mediaDeps = deps ?? realMediaDeps;
 }
+
+// `manage_webhooks` carries no rank, so each webhook is also limited to channels the caller can see.
+async function mayManage(req: Request, channelId: string | null | undefined): Promise<boolean> {
+  if (!channelId) return true;
+  const visible = await visibleChannelIds(req.tokenPayload?.serverUserId, req.tokenPayload?.grytUserId);
+  return visible.has(channelId);
+}
+
+async function mayPostIn(req: Request, channelId: string): Promise<boolean> {
+  if (!channelId) return true;
+  return (await mayManage(req, channelId))
+    && mayInChannel(channelId, req.tokenPayload?.serverUserId, "send_messages", req.tokenPayload?.grytUserId);
+}
+
+const NOT_POSTABLE = { error: "forbidden", message: "You can only add webhooks to channels you can post in." };
 
 function invalidPayload(res: Response, error: z.ZodError): void {
   const problems = problemsFrom(error);
@@ -205,6 +220,7 @@ webhooksRouter.post(
         const parsed = webhookCreateSchema.safeParse(req.body ?? {}, { reportInput: true });
         if (!parsed.success) { invalidPayload(res, parsed.error); return; }
         const channelId = parsed.data.channel_id;
+        if (!(await mayPostIn(req, channelId))) { res.status(403).json(NOT_POSTABLE); return; }
         const displayName = displayNameFrom(parsed.data.display_name) ?? "Webhook";
         const avatarFileId = parsed.data.avatar_file_id ?? null;
         if (!(await mayUseAvatar(req, avatarFileId))) { res.status(404).json({ error: "file_not_found" }); return; }
@@ -235,7 +251,7 @@ webhooksRouter.get(
       .then(async () => {
         if (!await requireAdmin(req, res)) return;
         const webhook = await getWebhookById(webhookId);
-        if (!webhook) { res.status(404).json({ error: "not_found" }); return; }
+        if (!webhook || !(await mayManage(req, webhook.channel_id))) { res.status(404).json({ error: "not_found" }); return; }
         const url = webhookUrl(req, webhook.webhook_id, webhook.token);
         res.json({ ...webhook, created_at: webhook.created_at.toISOString(), updated_at: webhook.updated_at.toISOString(), url });
       })
@@ -260,6 +276,9 @@ webhooksRouter.patch(
         if (parsed.data.channel_id !== undefined) updates.channel_id = parsed.data.channel_id;
         if (parsed.data.avatar_file_id !== undefined) updates.avatar_file_id = parsed.data.avatar_file_id;
         if (!(await mayUseAvatar(req, updates.avatar_file_id ?? null))) { res.status(404).json({ error: "file_not_found" }); return; }
+        const existing = await getWebhookById(webhookId);
+        if (!existing || !(await mayManage(req, existing.channel_id))) { res.status(404).json({ error: "not_found" }); return; }
+        if (updates.channel_id !== undefined && !(await mayPostIn(req, updates.channel_id))) { res.status(403).json(NOT_POSTABLE); return; }
 
         const updated = await updateWebhook(webhookId, updates);
         if (!updated) { res.status(404).json({ error: "not_found" }); return; }
@@ -278,6 +297,8 @@ webhooksRouter.delete(
     Promise.resolve()
       .then(async () => {
         if (!await requireAdmin(req, res)) return;
+        const existing = await getWebhookById(webhookId);
+        if (!existing || !(await mayManage(req, existing.channel_id))) { res.status(404).json({ error: "not_found" }); return; }
         const deleted = await deleteWebhook(webhookId);
         if (!deleted) { res.status(404).json({ error: "not_found" }); return; }
         res.json({ ok: true });

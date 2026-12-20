@@ -22,6 +22,8 @@ import { getObject, initStorage } from "../storage";
 import { generateAccessToken } from "../utils/jwt";
 import { uploadsRouter } from "./uploads";
 import { setWebhookMediaDepsForTests, webhooksRouter } from "./webhooks";
+import { upsertServerChannel } from "../db/sqlite/channels";
+import { resetChannelPermissionCache } from "../services/channelPermissions";
 
 /** The sweep deleted webhook avatars 30 minutes after upload (GRYT-1183), and
     they were stored at whatever size they were sent (GRYT-1185). */
@@ -70,6 +72,8 @@ async function uploadPicture(): Promise<string> {
 }
 
 async function createHook(channel = "general"): Promise<{ id: string; token: string }> {
+  await upsertServerChannel({ channelId: channel, name: channel, type: "text" });
+  resetChannelPermissionCache();
   const res = await call("/api/webhooks", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
