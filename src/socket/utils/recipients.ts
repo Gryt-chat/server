@@ -4,7 +4,6 @@
  */
 
 import { getServerChannel } from "../../db";
-import type { SFUClient } from "../../sfu/client";
 import type { Clients } from "../../types";
 import { scopedChannelIds, visibleChannelIds } from "../../services/channelPermissions";
 import { clientMayReceive, socketIsIdentified } from "./standing";
@@ -39,7 +38,6 @@ export async function recipientClientIds(
   conversationId: string,
   access: AllowedConversationAccess,
   clientsInfo: Clients,
-  _sfuClient: SFUClient | null,
 ): Promise<string[]> {
   if (access.kind === "dm") {
     // Member ids are real server ids, so a temp socket never matches; the

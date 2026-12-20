@@ -68,7 +68,7 @@ export async function removeDiscordPersonMessages(discordUserId: string): Promis
     const message = await getMessageById(conversationId, messageId);
     if (!message) continue;
     const ok = refs
-      ? await deleteMessageEverywhere({ io: refs.io, clientsInfo: refs.clientsInfo, sfuClient: refs.sfuClient, conversationId, messageId, message, access: { allowed: true, kind: "channel" } })
+      ? await deleteMessageEverywhere({ io: refs.io, clientsInfo: refs.clientsInfo, conversationId, messageId, message, access: { allowed: true, kind: "channel" } })
       : await deleteMessage(conversationId, messageId);
     if (ok) removed += 1;
   }

@@ -338,7 +338,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
   /* The shared answer, with this connection's two refs already filled in, so
      every call site below reads the way it did before it moved. */
   function recipientClientIds(conversationId: string, access: AllowedConversationAccess): Promise<string[]> {
-    return recipientsOf(conversationId, access, clientsInfo, sfuClient);
+    return recipientsOf(conversationId, access, clientsInfo);
   }
 
   /* Emits the refusal itself, on the event the rest of that handler refuses
@@ -1751,7 +1751,6 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         const deleted = await deleteMessageEverywhere({
           io,
           clientsInfo,
-          sfuClient,
           conversationId: payload.conversationId,
           messageId: payload.messageId,
           message,

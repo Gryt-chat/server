@@ -15,7 +15,6 @@ import {
 } from "../db";
 import type { MessageRecord } from "../db/interfaces";
 import { deleteUnreferencedFiles } from "../jobs/mediaSweep";
-import type { SFUClient } from "../sfu/client";
 import type { Clients } from "../types";
 import type { AllowedConversationAccess } from "../socket/utils/conversationAccess";
 import { dropCachedMessage } from "../socket/utils/messageCache";
@@ -24,7 +23,6 @@ import { recipientClientIds } from "../socket/utils/recipients";
 export interface DeleteMessageParams {
   io: Server;
   clientsInfo: Clients;
-  sfuClient: SFUClient | null;
   conversationId: string;
   messageId: string;
   /** Passed in rather than re-read: every caller already fetched it, and reading
@@ -41,7 +39,6 @@ export interface DeleteMessageParams {
 export async function deleteMessageEverywhere({
   io,
   clientsInfo,
-  sfuClient,
   conversationId,
   messageId,
   message,
@@ -61,7 +58,7 @@ export async function deleteMessageEverywhere({
   dropCachedMessage(conversationId, messageId);
   if (access.kind !== "dm") toDiscord.deleted(messageId);
 
-  const recipients = await recipientClientIds(conversationId, access, clientsInfo, sfuClient);
+  const recipients = await recipientClientIds(conversationId, access, clientsInfo);
   recipients.forEach((cid) => {
     io.sockets.sockets
       .get(cid)

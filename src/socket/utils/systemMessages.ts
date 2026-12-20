@@ -64,7 +64,7 @@ export async function postSystemMessage(
 
     // The same audience the channel's own messages reach, or the join line
     // lands in front of a socket that never joined or cannot see the channel.
-    const recipients = await recipientClientIds(channelId, { allowed: true, kind: "channel" }, clientsInfo, null);
+    const recipients = await recipientClientIds(channelId, { allowed: true, kind: "channel" }, clientsInfo);
     for (const cid of recipients) {
       io.sockets.sockets.get(cid)?.emit("chat:new", enriched);
     }
@@ -93,7 +93,7 @@ export async function postConversationSystemMessage(
       reactions: null,
     });
     const enriched = { ...msg, sender_nickname: "System", sender_avatar_file_id: undefined };
-    const recipients = await recipientClientIds(conversationId, { allowed: true, kind: "dm", memberIds, group: true }, clientsInfo, null);
+    const recipients = await recipientClientIds(conversationId, { allowed: true, kind: "dm", memberIds, group: true }, clientsInfo);
     for (const cid of recipients) {
       io.sockets.sockets.get(cid)?.emit("chat:new", enriched);
     }
