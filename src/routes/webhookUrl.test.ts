@@ -13,6 +13,7 @@ import { createServerConfigIfNotExists, setServerRole } from "../db/sqlite/serve
 import { upsertUser } from "../db/sqlite/users";
 import { generateAccessToken } from "../utils/jwt";
 import { webhooksRouter } from "./webhooks";
+import { upsertServerChannel } from "../db/sqlite/channels";
 
 /** Behind a Cloudflare tunnel the copied URL started http://, and a post to it met a 301 (GRYT-1303). */
 
@@ -44,6 +45,7 @@ before(async () => {
   process.env.DATA_DIR = dir;
   await initSqlite();
   await createServerConfigIfNotExists();
+  await upsertServerChannel({ channelId: "general", name: "General", type: "text" });
   const user = await upsertUser("acct-url-owner", "owner");
   await setServerRole(user.server_user_id, "owner");
 

@@ -18,6 +18,7 @@ import { generateAccessToken } from "../utils/jwt";
 import { emojisRouter } from "./emojis";
 import { OWN_JSON_PARSERS, parsesOwnJson } from "./ownJsonParsers";
 import { webhooksRouter } from "./webhooks";
+import { upsertServerChannel } from "../db/sqlite/channels";
 
 /** GRYT-1200: the app-wide 2 MB parser read these bodies first, so the routes' own 100 KB limit never applied. */
 
@@ -63,6 +64,7 @@ before(async () => {
   await initSqlite();
   initStorage();
   await createServerConfigIfNotExists();
+  await upsertServerChannel({ channelId: "general", name: "General", type: "text" });
 
   const user = await upsertUser("acct-owner", "owner");
   await setServerRole(user.server_user_id, "owner");

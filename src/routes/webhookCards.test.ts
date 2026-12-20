@@ -19,6 +19,8 @@ import { getMessagesCached } from "../socket/utils/messageCache";
 import { initStorage } from "../storage";
 import { generateAccessToken } from "../utils/jwt";
 import { setWebhookMediaDepsForTests, webhooksRouter } from "./webhooks";
+import { upsertServerChannel } from "../db/sqlite/channels";
+import { resetChannelPermissionCache } from "../services/channelPermissions";
 
 /** GRYT-1186: cards, their pictures fetched once and stored, and a name that survives a reload. */
 
@@ -45,6 +47,8 @@ async function call(path: string, body: unknown, auth = false) {
 }
 
 async function createHook(channel = "general"): Promise<{ id: string; url: string }> {
+  await upsertServerChannel({ channelId: channel, name: channel, type: "text" });
+  resetChannelPermissionCache();
   const res = await call("/api/webhooks", { channel_id: channel, display_name: "CI" }, true);
   assert.equal(res.status, 201, JSON.stringify(res.body));
   return { id: res.body.webhook_id as string, url: `/api/webhooks/${res.body.webhook_id}/${res.body.token}` };
