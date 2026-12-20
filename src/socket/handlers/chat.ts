@@ -1588,7 +1588,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         const created = await insertMessage({
           conversation_id: payload.conversationId,
           sender_server_id: auth.tokenPayload.serverUserId,
-          text,
+          text: canonicalizeMentions(text, topicRights).text,
           attachments: null,
           reactions: null,
         });
