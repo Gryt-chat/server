@@ -84,11 +84,7 @@ import {
   resolveConversationAccess,
   type AllowedConversationAccess,
 } from "../utils/conversationAccess";
-import {
-  isConversationAVoiceChannel,
-  isUserConnectedToSpecificVoiceChannel,
-  recipientClientIds as recipientsOf,
-} from "../utils/recipients";
+import { inCall, recipientClientIds as recipientsOf, voiceText } from "../utils/recipients";
 import {
   appendCachedMessage,
   dropCachedMessage,
@@ -184,21 +180,6 @@ export function messageIdForNonce(senderServerUserId: string, conversationId: st
 function isDuplicateKey(err: unknown): boolean {
   const text = err instanceof Error ? `${(err as { code?: string }).code ?? ""} ${err.message}` : String(err);
   return /SQLITE_CONSTRAINT|UNIQUE constraint failed/.test(text);
-}
-
-let channelTextCache: { channels: Map<string, boolean>; fetchedAt: number } | null = null;
-const CHANNEL_TEXT_CACHE_TTL = 15_000;
-
-async function isTextInVoiceEnabled(channelId: string): Promise<boolean> {
-  const now = Date.now();
-  if (!channelTextCache || now - channelTextCache.fetchedAt > CHANNEL_TEXT_CACHE_TTL) {
-    const chans = await listServerChannels();
-    channelTextCache = {
-      channels: new Map(chans.map((c) => [c.channel_id, c.text_in_voice])),
-      fetchedAt: now,
-    };
-  }
-  return channelTextCache.channels.get(channelId) === true;
 }
 
 const WEBHOOK_PREFIX = "webhook:";
@@ -557,12 +538,13 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         }
 
         // Voice channel gate
-        if (userId && isConversationAVoiceChannel(payload.conversationId, sfuClient)) {
-          if (!await isTextInVoiceEnabled(payload.conversationId)) {
+        const sendVoiceText = await voiceText(payload.conversationId);
+        if (sendVoiceText !== undefined) {
+          if (!sendVoiceText) {
             refuse("Text chat is disabled in this voice channel");
             return;
           }
-          if (!isUserConnectedToSpecificVoiceChannel(userId, payload.conversationId, sfuClient)) {
+          if (!userId || !inCall(clientsInfo, userId, payload.conversationId)) {
             refuse("You must be connected to this voice channel to send messages");
             return;
           }
@@ -1126,12 +1108,13 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         // conversation is one of theirs, which is the DM question.
         if (!(await requireConversationAccess(payload.conversationId, userId))) return;
 
-        if (userId && isConversationAVoiceChannel(payload.conversationId, sfuClient)) {
-          if (!await isTextInVoiceEnabled(payload.conversationId)) {
+        const fetchVoiceText = await voiceText(payload.conversationId);
+        if (fetchVoiceText !== undefined) {
+          if (!fetchVoiceText) {
             socket.emit("chat:error", "Text chat is disabled in this voice channel");
             return;
           }
-          if (!isUserConnectedToSpecificVoiceChannel(userId, payload.conversationId, sfuClient)) {
+          if (!userId || !inCall(clientsInfo, userId, payload.conversationId)) {
             socket.emit("chat:error", "You must be connected to this voice channel");
             return;
           }
