@@ -193,7 +193,14 @@ export async function deleteThread(
   const t = await getThread(threadId);
   if (!t) return null;
   const rows = db.prepare(`SELECT attachments FROM messages WHERE thread_id = ? AND attachments IS NOT NULL`).all(threadId) as { attachments: string }[];
-  const replyFiles = rows.flatMap((r) => JSON.parse(r.attachments) as string[]);
+  const replyFiles = rows.flatMap((r) => {
+    try {
+      const ids: unknown = JSON.parse(r.attachments);
+      return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   db.prepare(`DELETE FROM messages WHERE thread_id = ?`).run(threadId);
   db.prepare(`DELETE FROM threads WHERE thread_id = ?`).run(threadId);
   return { conversation_id: t.conversation_id, root_message_id: t.root_message_id, reply_files: replyFiles };

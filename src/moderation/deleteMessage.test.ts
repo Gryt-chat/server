@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 
-import { initSqlite } from "../db/sqlite/connection";
+import { getSqliteDb, initSqlite } from "../db/sqlite/connection";
 import { getMessageById, insertMessage } from "../db/sqlite/messages";
 import { createThread } from "../db/sqlite/threads";
 import type { MessageRecord } from "../db/interfaces";
@@ -130,9 +130,10 @@ describe("a thread root", () => {
   it("takes the files its replies attached with it", async () => {
     const root = await post();
     const thread = await createThread({ conversation_id: root.conversation_id, root_message_id: root.message_id, created_by: "user_someone" });
-    for (const attachments of [["reply-a", "reply-b"], null]) {
+    for (const attachments of [["reply-a", "reply-b"], null, ["broken"]]) {
       await insertMessage({ conversation_id: root.conversation_id, sender_server_id: "user_other", text: "reply", sealed: null, attachments, reactions: null, reply_to_message_id: null, thread_id: thread.thread_id });
     }
+    getSqliteDb().prepare(`UPDATE messages SET attachments = '["broken"' WHERE thread_id = ? AND attachments LIKE '%broken%'`).run(thread.thread_id);
     const cleaned: string[][] = [];
 
     await deleteMessageEverywhere({
