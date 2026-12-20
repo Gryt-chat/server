@@ -6,6 +6,8 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 
 import { createPluginApi, CapabilityError, EVENT_CAPABILITY } from "./api";
 import { createPluginBus, type BusLogger } from "./bus";
+import { createPluginGuard } from "./guard";
+import { createMessageBus } from "./messaging";
 import { PLUGIN_CAPABILITIES } from "./manifest";
 import { discoverPlugins, pluginsDir, startPlugins } from "./host";
 
@@ -440,6 +442,27 @@ describe("a plugin that throws on startup", () => {
       { plugins: [], disabled: [], subscriptions: 0 },
       "a plugin that failed to start kept receiving events",
     );
+  });
+
+  it("loses its message subscriptions too", async () => {
+    plugin("halfway", manifestFor("halfway", { capabilities: ["messaging"] }));
+    const log = logger();
+    const messageBus = createMessageBus(createPluginGuard(log));
+
+    await startPlugins({
+      dir,
+      bus: createPluginBus(log as BusLogger),
+      messageBus,
+      logger: log,
+      load: async () => ({
+        activate: (api: { messaging: { on: (t: string, h: () => void) => void } }) => {
+          api.messaging.on("ping", () => {});
+          throw new Error("second half failed");
+        },
+      }),
+    });
+
+    assert.equal(messageBus.isListening("halfway"), false);
   });
 
   it("survives a rejection as well as a throw", async () => {
