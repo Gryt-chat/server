@@ -1135,6 +1135,13 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
 
+        const bot = await getBotByRegistrationId(payload.registrationId.trim());
+        const nextRank = payload.rank === undefined ? bot?.rank : Math.max(0, Math.floor(Number(payload.rank)));
+        if (bot && !(bot.rank < auth.rank && Number(nextRank) < auth.rank)) {
+          socket.emit("server:error", { error: "forbidden", message: "Cannot change a bot to or from your own rank or above." });
+          return;
+        }
+
         const updated = await updateBotGrant(payload.registrationId.trim(), wanted, payload.rank);
         if (!updated) {
           socket.emit("server:error", { error: "bot_missing", message: "No such bot." });
@@ -1171,6 +1178,10 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
         }
 
         const existing = await getBotByRegistrationId(payload.registrationId.trim());
+        if (existing && existing.rank >= auth.rank) {
+          socket.emit("server:error", { error: "forbidden", message: "Cannot revoke a bot at or above your own rank." });
+          return;
+        }
         const removed = await deleteBotRegistration(payload.registrationId.trim());
         if (!removed) {
           socket.emit("server:error", { error: "bot_missing", message: "No such bot." });
@@ -1535,6 +1546,9 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           socket.emit("server:error", { error: "invalid_payload", message: "IDs must not be empty." });
           return;
         }
+
+        // Taking over a higher member's account would hand over their roles, ownership included.
+        if (targetId !== auth.tokenPayload.serverUserId && !(await requireOutranks(socket, auth, targetId, "replace the identity of"))) return;
 
         const { replaceUserIdentity } = await import("../../db");
         const result = await replaceUserIdentity(targetId, newGrytId);
