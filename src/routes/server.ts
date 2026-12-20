@@ -178,6 +178,7 @@ serverRouter.post(
           iconKey: svgKey,
           iconUrl: updatedSvg.icon_url,
         });
+        broadcastServerUiUpdate("icon");
         return;
       }
 
