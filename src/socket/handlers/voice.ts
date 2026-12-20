@@ -217,6 +217,9 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
       const serverUserId = clientsInfo[clientId].serverUserId;
       consola.info(`[Voice:stream:set] client=${clientId} user=${serverUserId} streamID="${streamID}" wasInChannel=${wasInChannel}`);
 
+      // A seat needs a granted room, or a call held from a socket that dropped: the phone re-sends its stream before asking again.
+      if (newJoinedState && serverUserId && !clientsInfo[clientId].voiceChannelId && !stashedVoiceState.has(serverUserId)) return;
+
       // Duplicate connection detection
       if (newJoinedState && serverUserId) {
         const existingConnection = Object.entries(clientsInfo).find(
