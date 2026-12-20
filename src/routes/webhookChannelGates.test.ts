@@ -34,14 +34,14 @@ async function member(nickname: string, role: string): Promise<Member> {
   return { serverUserId: user.server_user_id, grytUserId, nickname };
 }
 
-async function call(who: Member, method: string, path: string, body?: unknown) {
+async function call(who: Member, method: string, path: string, body?: object) {
   const token = generateAccessToken({ ...who, serverHost: host, tokenVersion: 0 });
   const res = await fetch(`${base}/api/webhooks${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  return { status: res.status, body: (await res.json()) as { webhook_id?: string; error?: string } };
 }
 
 before(async () => {
@@ -77,7 +77,7 @@ describe("a webhook in a channel the caller can't see", () => {
   it("can't be read, changed or deleted by them", async () => {
     const staff = await call(owner, "POST", "/", { channel_id: "staff", display_name: "Staff" });
     assert.equal(staff.status, 201, JSON.stringify(staff.body));
-    const id = staff.body.webhook_id as string;
+    const id = staff.body.webhook_id!;
     assert.equal((await call(hooker, "GET", `/${id}`)).status, 404);
     assert.equal((await call(hooker, "PATCH", `/${id}`, { display_name: "x" })).status, 404);
     assert.equal((await call(hooker, "DELETE", `/${id}`)).status, 404);
@@ -88,7 +88,7 @@ describe("a webhook in a channel the caller can't see", () => {
     assert.equal((await call(hooker, "POST", "/", { channel_id: "staff" })).status, 403);
     const own = await call(hooker, "POST", "/", { channel_id: "general", display_name: "Mine" });
     assert.equal(own.status, 201, JSON.stringify(own.body));
-    assert.equal((await call(hooker, "PATCH", `/${own.body.webhook_id as string}`, { channel_id: "staff" })).status, 403);
-    assert.equal((await call(hooker, "PATCH", `/${own.body.webhook_id as string}`, { display_name: "Renamed" })).status, 200);
+    assert.equal((await call(hooker, "PATCH", `/${own.body.webhook_id!}`, { channel_id: "staff" })).status, 403);
+    assert.equal((await call(hooker, "PATCH", `/${own.body.webhook_id!}`, { display_name: "Renamed" })).status, 200);
   });
 });
