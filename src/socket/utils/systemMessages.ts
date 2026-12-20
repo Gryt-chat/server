@@ -103,7 +103,7 @@ export async function postConversationSystemMessage(
 }
 
 // A nickname inside mention link text, minus what would end or break the link.
-const label = (nickname: string): string => nickname.replace(/[[\]\\<>\n]/g, "");
+const label = (nickname: string): string => nickname.replace(/[[\]\\<>\r\n]/g, "");
 
 /** Who added whom to a group. Mentions, so each client draws the names it knows them by. */
 export function formatAddedMessage(
