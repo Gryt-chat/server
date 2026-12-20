@@ -904,6 +904,20 @@ describe("a sealed direct message", () => {
     );
   });
 
+  it("can't be edited, which would store the new text in the clear beside it", async () => {
+    const conversationId = await openDm(alice, bob);
+    clearAll();
+    await alice.handlers["chat:send"]({ conversationId, accessToken: alice.accessToken, sealed: envelope });
+    const [posted] = alice.received("chat:new") as { message_id: string }[];
+    clearAll();
+
+    await alice.handlers["chat:edit"]({ conversationId, messageId: posted.message_id, accessToken: alice.accessToken, text: "now in the clear" });
+
+    assert.equal((alice.received("chat:error")[0] as { error?: string } | undefined)?.error, "sealed_not_editable");
+    const { getMessageById } = await import("../../db/sqlite/messages");
+    assert.equal((await getMessageById(conversationId, posted.message_id))?.text ?? null, null);
+  });
+
   it("refuses a message that is sealed and in the clear at once", async () => {
     const conversationId = await openDm(alice, bob);
     clearAll();

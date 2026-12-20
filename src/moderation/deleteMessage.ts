@@ -89,6 +89,11 @@ export async function deleteMessageEverywhere({
   const rootThread = await getThreadByRoot(messageId);
   if (rootThread) {
     const removed = await deleteThread(rootThread.thread_id);
+    if (removed && removed.reply_files.length > 0) {
+      void cleanUpAttachments(removed.reply_files).catch((e) =>
+        consola.warn("attachment cleanup after thread delete failed", e),
+      );
+    }
     if (removed) {
       recipients.forEach((cid) =>
         io.sockets.sockets.get(cid)?.emit("thread:deleted", {
