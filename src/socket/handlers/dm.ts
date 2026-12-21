@@ -27,7 +27,7 @@ import { requireAuth, requirePermission } from "../middleware/auth";
 import { fileReadVerdict } from "../../services/fileAccess";
 import { CONTACT_REFUSALS, mayMessage, peerOf } from "../utils/contactGate";
 import { readDmTheme, storedDmTheme, type DmTheme } from "../../utils/dmTheme";
-import { formatAddedMessage, postConversationSystemMessage } from "../utils/systemMessages";
+import { formatAddedMessage, formatThemeMessage, postConversationSystemMessage } from "../utils/systemMessages";
 import type { EventHandlerMap, HandlerContext } from "./types";
 
 /** Opening and listing only. Once a DM exists it goes through the same `chat:*`
@@ -53,6 +53,9 @@ export interface DirectConversationView {
   icon_file_id: string | null;
   /** Null is the default look. Clients still run @gryt/core's parseDmTheme on it. */
   theme: DmTheme | null;
+  /** Who last set or cleared it, so a client can say "you" for a change from your other device. */
+  theme_changed_by: string | null;
+  theme_changed_at: string | null;
   created_at: string;
   last_message_at: string | null;
   /** Everybody but you, in the order the server holds them. */
@@ -113,6 +116,8 @@ async function buildViews(
       name: c.name,
       icon_file_id: c.icon_file_id,
       theme: storedDmTheme(c.theme),
+      theme_changed_by: c.theme_changed_by,
+      theme_changed_at: c.theme_changed_at ? c.theme_changed_at.toISOString() : null,
       created_at: c.created_at.toISOString(),
       last_message_at: c.last_message_at ? c.last_message_at.toISOString() : null,
       members,
@@ -500,8 +505,13 @@ export function registerDirectMessageHandlers(ctx: HandlerContext): EventHandler
           return;
         }
 
-        await setConversationTheme(payload.conversationId, theme ? JSON.stringify(theme) : null);
+        const changed = JSON.stringify(theme) !== JSON.stringify(storedDmTheme(conversation.theme));
+        await setConversationTheme(payload.conversationId, theme ? JSON.stringify(theme) : null, self, new Date());
         await broadcastConversation(io, clientsInfo, payload.conversationId, memberIds);
+        if (changed) {
+          const by = await getUserByServerId(self);
+          await postConversationSystemMessage(io, clientsInfo, payload.conversationId, memberIds, formatThemeMessage({ nickname: by?.nickname ?? "Somebody", serverUserId: self }, theme === null));
+        }
       } catch (err) {
         consola.error("dm:theme:set failed", err);
         socket.emit("dm:error", { error: "failed", message: "Could not change the theme" });

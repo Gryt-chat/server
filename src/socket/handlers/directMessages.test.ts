@@ -1015,6 +1015,28 @@ describe("a conversation's theme", () => {
     assert.equal(themeIn(bob, pairId), null);
   });
 
+  it("says who changed it, on every device, with one line per real change", async () => {
+    const pairId = await openDm(alice, bob);
+    const phone = await connectMember("Bob", bob.grytUserId);
+    clearAll();
+    const set = (who: Participant, theme: unknown) => who.handlers["dm:theme:set"]({ accessToken: who.accessToken, conversationId: pairId, theme });
+    const lines = (who: Participant) => (who.received("chat:new") as { conversation_id: string; sender_server_id: string; text: string }[])
+      .filter((m) => m.conversation_id === pairId && m.sender_server_id === "system").map((m) => m.text);
+    const changedBy = (who: Participant) => (who.received("dm:opened") as { conversation_id: string; theme_changed_by: string | null; theme_changed_at: string | null }[])
+      .filter((v) => v.conversation_id === pairId).at(-1);
+
+    await set(bob, ocean);
+    await set(bob, ocean);
+    for (const who of [alice, bob, phone]) {
+      assert.equal(changedBy(who)?.theme_changed_by, bob.serverUserId);
+      assert.ok(changedBy(who)?.theme_changed_at);
+      assert.deepEqual(lines(who), [`[@Bob](mention:${bob.serverUserId}) changed the theme`]);
+    }
+    await set(alice, null);
+    assert.equal(changedBy(phone)?.theme_changed_by, alice.serverUserId);
+    assert.equal(lines(bob).at(-1), `[@Alice](mention:${alice.serverUserId}) removed the theme`);
+  });
+
   it("refuses a bad shape, an outsider, and a peer who isn't taking messages", async () => {
     const pairId = await openDm(alice, bob);
     clearAll();
