@@ -137,6 +137,8 @@ before(async () => {
   await createServerConfigIfNotExists();
 
   await upsertServerChannel({ channelId: "general", name: "general", type: "voice" });
+  await upsertServerChannel({ channelId: "chat", name: "chat", type: "text" });
+  await upsertServerChannel({ channelId: "voice", name: "legacy", type: "text" });
   resetChannelIdCache();
 
   alice = await connectMember("Alice");
@@ -195,6 +197,25 @@ describe("voice:room:request decides which rooms are yours", () => {
     const notThere = errors(mallory).map((e) => e.message);
 
     assert.deepEqual(notMine, notThere);
+  });
+});
+
+describe("voice:room:request on a channel", () => {
+  const notVoice = (caller: Caller) => errors(caller).some((e) => e.error === "not_voice");
+
+  it("refuses a text channel", async () => {
+    alice.clear();
+    await alice.handlers["voice:room:request"]("chat");
+    assert.equal(notVoice(alice), true);
+  });
+
+  it("lets the configured legacy voice channel through whatever its row says", async () => {
+    alice.clear();
+    await alice.handlers["voice:room:request"]("voice");
+    assert.equal(notVoice(alice), false);
+    alice.clear();
+    await alice.handlers["voice:room:request"]("general");
+    assert.equal(notVoice(alice), false);
   });
 });
 
