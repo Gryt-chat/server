@@ -3,7 +3,7 @@ import consola from "consola";
 import type { HandlerContext, EventHandlerMap } from "./types";
 import { requireAuth, requireOutranks } from "../middleware/auth";
 import { syncAllClients, broadcastMemberList } from "../utils/clients";
-import { screenSharesFrom } from "../utils/screenShares";
+import { MAX_ID_LENGTH, screenSharesFrom, streamIdOrEmpty } from "../utils/screenShares";
 import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
 import { getVoiceSeatLimit } from "../../utils/voiceSeats";
 import { insertServerAudit } from "../../db";
@@ -116,7 +116,7 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
     'voice:camera:state': async (payload: { enabled: boolean; streamId?: string }) => {
       if (!clientsInfo[clientId]) return;
       const enabled = typeof payload === 'boolean' ? payload : Boolean(payload?.enabled);
-      const streamId = typeof payload === 'object' ? (payload.streamId || "") : "";
+      const streamId = typeof payload === 'object' ? streamIdOrEmpty(payload.streamId) : "";
       // Same race as the room request, one event later: the camera stayed off
       // in the room while still sending. Before the permission check, not instead.
       if (enabled && refusedAsUnidentified()) return;
@@ -138,8 +138,8 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
     'voice:screen:state': async (payload: { enabled: boolean; videoStreamId?: string; audioStreamId?: string }) => {
       if (!clientsInfo[clientId]) return;
       const enabled = typeof payload === 'object' ? Boolean(payload?.enabled) : Boolean(payload);
-      const videoStreamId = typeof payload === 'object' ? (payload.videoStreamId || "") : "";
-      const audioStreamId = typeof payload === 'object' ? (payload.audioStreamId || "") : "";
+      const videoStreamId = typeof payload === 'object' ? streamIdOrEmpty(payload.videoStreamId) : "";
+      const audioStreamId = typeof payload === 'object' ? streamIdOrEmpty(payload.audioStreamId) : "";
       // As above (GRYT-717). Turning a share off is never refused either.
       if (enabled && refusedAsUnidentified()) return;
       if (enabled && !(await mayInRoom("share_screen"))) {
@@ -211,7 +211,7 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
     },
 
     'voice:stream:set': (streamID: string) => {
-      if (!clientsInfo[clientId]) return;
+      if (!clientsInfo[clientId] || (typeof streamID === "string" && streamID.length > MAX_ID_LENGTH)) return;
       const wasInChannel = clientsInfo[clientId].hasJoinedChannel;
       const newJoinedState = streamID.length > 0;
       const serverUserId = clientsInfo[clientId].serverUserId;

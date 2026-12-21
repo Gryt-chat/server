@@ -2,7 +2,10 @@ import { normaliseActivity } from "../../utils/activityText";
 
 /** Ceiling on windows one client can announce, matching the SFU's `maxScreenShares`. */
 export const MAX_SCREEN_SHARES = 8;
-const MAX_ID_LENGTH = 128;
+export const MAX_ID_LENGTH = 128;
+
+/** A stream id from a client, or "" when it is missing or over the cap. */
+export const streamIdOrEmpty = (v: unknown): string => (typeof v === "string" && v.length <= MAX_ID_LENGTH ? v : "");
 
 export interface ScreenShare {
   videoStreamID: string;
