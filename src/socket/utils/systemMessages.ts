@@ -102,24 +102,27 @@ export async function postConversationSystemMessage(
   }
 }
 
+// A nickname inside mention link text, minus what would end or break the link.
+const label = (nickname: string): string => nickname.replace(/[[\]\\<>\r\n]/g, "");
+
 /** Who added whom to a group. Mentions, so each client draws the names it knows them by. */
 export function formatAddedMessage(
   by: { nickname: string; serverUserId: string },
   added: { nickname: string; serverUserId: string },
 ): string {
-  return `[@${by.nickname}](mention:${by.serverUserId}) added [@${added.nickname}](mention:${added.serverUserId})`;
+  return `[@${label(by.nickname)}](mention:${by.serverUserId}) added [@${label(added.nickname)}](mention:${added.serverUserId})`;
 }
 
 export function formatJoinMessage(nickname: string, serverUserId: string): string {
-  return `[@${nickname}](mention:${serverUserId}) joined the server`;
+  return `[@${label(nickname)}](mention:${serverUserId}) joined the server`;
 }
 
 /** What an app from before MLS shows for an MLS message (GRYT-1508). Plain text there
     would carry that app's "Not encrypted" mark, so it goes out as a system line. */
 export function formatMlsPlaceholder(nickname: string, serverUserId: string): string {
-  return `[@${nickname}](mention:${serverUserId}) sent an end-to-end encrypted message. Update Gryt to read it.`;
+  return `[@${label(nickname)}](mention:${serverUserId}) sent an end-to-end encrypted message. Update Gryt to read it.`;
 }
 
 export function formatLeaveMessage(nickname: string, serverUserId: string): string {
-  return `[@${nickname}](mention:${serverUserId}) left the server`;
+  return `[@${label(nickname)}](mention:${serverUserId}) left the server`;
 }
