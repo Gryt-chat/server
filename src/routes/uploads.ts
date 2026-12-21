@@ -94,7 +94,7 @@ function uploadToDisk(field: string) {
         const cfg = await getServerConfig().catch(() => null);
         const maxBytes = typeof cfg?.upload_max_bytes === "number" ? cfg.upload_max_bytes : DEFAULT_UPLOAD_MAX_BYTES;
         const limits = typeof maxBytes === "number" && maxBytes > 0 ? { fileSize: maxBytes } : undefined;
-        multer({ storage: multer.diskStorage({}), limits }).single(field)(req, res, next);
+        multer({ storage: multer.diskStorage({}), limits, defParamCharset: "utf8" }).single(field)(req, res, next);
       })
       .catch(next);
   };
@@ -113,7 +113,7 @@ function uploadAvatarToMemory(field: string) {
         // A video banner or avatar follows the upload limit; a picture is held to the avatar one below.
         const maxBytes = workerTranscodesVideo() && avatarMax > 0 && uploadMax > 0 ? Math.max(avatarMax, uploadMax) : avatarMax;
         const limits = typeof maxBytes === "number" && maxBytes > 0 ? { fileSize: maxBytes } : undefined;
-        multer({ storage: multer.memoryStorage(), limits }).single(field)(req, res, next);
+        multer({ storage: multer.memoryStorage(), limits, defParamCharset: "utf8" }).single(field)(req, res, next);
       })
       .catch(next);
   };
