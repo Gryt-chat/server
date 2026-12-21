@@ -1023,7 +1023,7 @@ describe("a conversation's theme", () => {
 
     await set(alice, { ...ocean, received: "blue" });
     await set(alice, { ...ocean, background: { kind: "picture", file: "f1" } });
-    await set(alice, { ...ocean, sent: { ...ocean.sent, pad: "x".repeat(600) } });
+    await set(alice, { ...ocean, sent: { ...ocean.sent, pad: "x".repeat(1100) } });
     await set(alice, { ...ocean, accentColor: "#ff0000" });
     await set(mallory, ocean);
     assert.deepEqual(alice.received("dm:error").map((e) => (e as { error: string }).error), ["invalid_theme", "invalid_theme", "invalid_theme", "invalid_theme"]);
