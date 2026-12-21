@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { MAX_SCREEN_SHARES, screenSharesFrom } from "./screenShares";
+import { MAX_SCREEN_SHARES, screenSharesFrom, streamIdOrEmpty } from "./screenShares";
 
 describe("screenSharesFrom", () => {
   it("reads the single pair an older app sends", () => {
@@ -38,5 +38,14 @@ describe("screenSharesFrom", () => {
       { videoStreamID: "v3", audioStreamID: "" },
       { videoStreamID: "v4", audioStreamID: "" },
     ]);
+  });
+});
+
+describe("a single stream id", () => {
+  it("is dropped when it isn't a string or is over 128 characters", () => {
+    assert.equal(streamIdOrEmpty("x".repeat(128)), "x".repeat(128));
+    assert.equal(streamIdOrEmpty("x".repeat(129)), "");
+    assert.equal(streamIdOrEmpty(undefined), "");
+    assert.equal(streamIdOrEmpty(42), "");
   });
 });

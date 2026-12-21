@@ -58,6 +58,7 @@ import { evictUser, resolveGrytUserId } from "../../moderation/evict";
 import { announceMute, pushSfuAudioState } from "../../moderation/timeout";
 import { getVersionStatus } from "../../versionCheck";
 import { collectDiagnostics } from "../../diagnostics";
+import { emitUserPurge, readersByConversation } from "../utils/conversationReaders";
 import { registerAdminChannelHandlers } from "./adminChannels";
 import {
   FALLBACK_ROLE_ID,
@@ -1124,8 +1125,14 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           socket.emit("server:error", { error: "invalid_payload", message: "registrationId is required." });
           return;
         }
+        if (payload.rank !== undefined && !Number.isFinite(payload.rank)) {
+          socket.emit("server:error", { error: "invalid_payload", message: "rank must be a number." });
+          return;
+        }
 
-        const wanted = normalizePermissions(payload.permissions ?? []);
+        const bot = await getBotByRegistrationId(payload.registrationId.trim());
+        // Absent means unchanged. Kept grants still pass the ceiling, as a rank change can widen what they reach.
+        const wanted = normalizePermissions(payload.permissions ?? bot?.granted_permissions ?? []);
         const overreach = wanted.filter((p) => !auth.permissions.has(p));
         if (overreach.length > 0) {
           socket.emit("server:error", {
@@ -1135,7 +1142,6 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
 
-        const bot = await getBotByRegistrationId(payload.registrationId.trim());
         const nextRank = payload.rank === undefined ? bot?.rank : Math.max(0, Math.floor(Number(payload.rank)));
         if (bot && !(bot.rank < auth.rank && Number(nextRank) < auth.rank)) {
           socket.emit("server:error", { error: "forbidden", message: "Cannot change a bot to or from your own rank or above." });
@@ -1368,11 +1374,7 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           // measured from upload, so it protects exactly these files.
           const files = await deleteFilesNow(orphanedAttachmentIds);
 
-          const affectedConversations = [...new Set(deletedMessages.map((d) => d.conversation_id))];
-          io.emit("chat:purge_user", {
-            sender_server_user_id: targetId,
-            affected_conversations: affectedConversations,
-          });
+          emitUserPurge(io, targetId, await readersByConversation(deletedMessages.map((d) => d.conversation_id), clientsInfo, sfuClient));
           // No per-message broadcast for their reactions: the client holds
           // those messages and strips the id from the purge event itself.
           consola.info(

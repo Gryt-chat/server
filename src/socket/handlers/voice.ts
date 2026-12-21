@@ -3,10 +3,10 @@ import consola from "consola";
 import type { HandlerContext, EventHandlerMap } from "./types";
 import { requireAuth, requireOutranks } from "../middleware/auth";
 import { syncAllClients, broadcastMemberList } from "../utils/clients";
-import { screenSharesFrom } from "../utils/screenShares";
+import { MAX_ID_LENGTH, screenSharesFrom, streamIdOrEmpty } from "../utils/screenShares";
 import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
 import { getVoiceSeatLimit } from "../../utils/voiceSeats";
-import { insertServerAudit } from "../../db";
+import { getServerChannel, insertServerAudit } from "../../db";
 import { socketIsIdentified, socketMay as socketMayFor } from "../utils/standing";
 import {
   applyVoiceState,
@@ -116,7 +116,7 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
     'voice:camera:state': async (payload: { enabled: boolean; streamId?: string }) => {
       if (!clientsInfo[clientId]) return;
       const enabled = typeof payload === 'boolean' ? payload : Boolean(payload?.enabled);
-      const streamId = typeof payload === 'object' ? (payload.streamId || "") : "";
+      const streamId = typeof payload === 'object' ? streamIdOrEmpty(payload.streamId) : "";
       // Same race as the room request, one event later: the camera stayed off
       // in the room while still sending. Before the permission check, not instead.
       if (enabled && refusedAsUnidentified()) return;
@@ -138,8 +138,8 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
     'voice:screen:state': async (payload: { enabled: boolean; videoStreamId?: string; audioStreamId?: string }) => {
       if (!clientsInfo[clientId]) return;
       const enabled = typeof payload === 'object' ? Boolean(payload?.enabled) : Boolean(payload);
-      const videoStreamId = typeof payload === 'object' ? (payload.videoStreamId || "") : "";
-      const audioStreamId = typeof payload === 'object' ? (payload.audioStreamId || "") : "";
+      const videoStreamId = typeof payload === 'object' ? streamIdOrEmpty(payload.videoStreamId) : "";
+      const audioStreamId = typeof payload === 'object' ? streamIdOrEmpty(payload.audioStreamId) : "";
       // As above (GRYT-717). Turning a share off is never refused either.
       if (enabled && refusedAsUnidentified()) return;
       if (enabled && !(await mayInRoom("share_screen"))) {
@@ -211,11 +211,14 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
     },
 
     'voice:stream:set': (streamID: string) => {
-      if (!clientsInfo[clientId]) return;
+      if (!clientsInfo[clientId] || (typeof streamID === "string" && streamID.length > MAX_ID_LENGTH)) return;
       const wasInChannel = clientsInfo[clientId].hasJoinedChannel;
       const newJoinedState = streamID.length > 0;
       const serverUserId = clientsInfo[clientId].serverUserId;
       consola.info(`[Voice:stream:set] client=${clientId} user=${serverUserId} streamID="${streamID}" wasInChannel=${wasInChannel}`);
+
+      // A seat needs a granted room, or a call held from a socket that dropped: the phone re-sends its stream before asking again.
+      if (newJoinedState && serverUserId && !clientsInfo[clientId].voiceChannelId && !stashedVoiceState.has(serverUserId)) return;
 
       // Duplicate connection detection
       if (newJoinedState && serverUserId) {
@@ -379,6 +382,11 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
           });
           return;
         }
+        // The configured voice channel counts as voice even without a row, as the fallback channel list shows it.
+        if (access.kind === "channel" && roomId !== (process.env.VOICE_CHANNEL_ID || "voice") && (await getServerChannel(roomId))?.type !== "voice") {
+          socket.emit("voice:room:error", { error: "not_voice", message: "That channel doesn't have voice." });
+          return;
+        }
         /* A one-to-one with somebody either of them blocked, with the answer a
            stranger gets. A group's call stays open, as its messages do. */
         if (access.kind === "dm" && !access.group && userId) {
@@ -494,8 +502,9 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
       const ip = getClientIp();
       const userId = clientsInfo[clientId]?.serverUserId;
       consola.info(`[Voice:channel:joined] client=${clientId} user=${userId} hasJoined=${hasJoined}`);
-      const rl = checkRateLimit("voice:channel:joined", userId, ip, RL_JOINED_CHANNEL);
-      if (!rl.allowed) {
+      // Leaving is never limited: a refused leave left a ghost seat behind.
+      const rl = hasJoined ? checkRateLimit("voice:channel:joined", userId, ip, RL_JOINED_CHANNEL) : null;
+      if (rl && !rl.allowed) {
         socket.emit("voice:room:error", { error: "rate_limited", retryAfterMs: rl.retryAfterMs, message: `Too fast. Wait ${Math.ceil((rl.retryAfterMs || 0) / 1000)}s.` });
         return;
       }

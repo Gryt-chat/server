@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { calculateJwkThumbprint, exportJWK, generateKeyPair, SignJWT } from "jose";
 
+import { resetDmKey } from "../../admin/resetDmKey";
 import { initSqlite } from "../../db/sqlite/connection";
 import { createServerConfigIfNotExists, setServerRole } from "../../db/sqlite/servers";
 import { getUserByServerId, setUserAccountKey, upsertUser } from "../../db/sqlite/users";
@@ -136,11 +137,12 @@ describe("publishing a DM key binding", () => {
       "a member whose identity changed has to be able to say so, and peers refuse the change themselves");
   });
 
-  it("lets a member withdraw it", async () => {
+  it("won't let a device withdraw it", async () => {
+    const before = await bindingOf(alice.serverUserId);
     await alice.handlers["dm:key:publish"]({ binding: null });
 
-    assert.equal(await bindingOf(alice.serverUserId), null,
-      "a client with no identity to sign with must be able to stop people encrypting to a key nobody holds");
+    assert.equal(await bindingOf(alice.serverUserId), before,
+      "a clear lets the next identity in without the handover; only the owner's reset may clear it");
   });
 
   /* A fresh member per case, not for tidiness: five publishes a minute means
@@ -258,6 +260,22 @@ describe("one identity per account (GRYT-1868)", () => {
     assert.equal((await publish(dave, { binding: replacement, replace: true })).error, "handover_required",
       "a password alone must not be able to replace the key everyone pinned");
     assert.equal(await bindingOf(dave.serverUserId), original);
+  });
+
+  it("won't let a session clear the key and then bind its own", async () => {
+    const frank = await connect("Frank");
+    const [lost, fresh] = [await device(), await device()];
+    const original = await lost();
+    await publish(frank, { binding: original });
+
+    assert.equal((await publish(frank, { binding: null })).error, "clear_refused");
+    assert.equal((await publish(frank, { binding: await fresh(), replace: true })).error, "handover_required");
+    assert.equal(await bindingOf(frank.serverUserId), original);
+
+    await resetDmKey(frank.serverUserId);
+    const after = await fresh();
+    assert.equal((await publish(frank, { binding: after })).ok, true, "the first key after the owner's reset was refused");
+    assert.equal(await bindingOf(frank.serverUserId), after);
   });
 
   it("takes the account's key when the device signs for the key its certificate names", async () => {

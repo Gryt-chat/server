@@ -72,7 +72,8 @@ export async function validateImage(
     return {
       valid: true,
       width: meta.width,
-      height: meta.height,
+      // With animated: true sharp stacks every frame into one strip; pageHeight is one frame.
+      height: meta.pageHeight ?? meta.height,
       pages: meta.pages,
       format: meta.format ?? "unknown",
     };

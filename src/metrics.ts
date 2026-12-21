@@ -26,11 +26,12 @@ export const socketConnectionsActive = new Gauge({
 	registers: [register],
 });
 
-function normalizeRoute(req: Request): string {
+export function normalizeRoute(req: Request): string {
 	if (req.route?.path) {
 		return req.baseUrl + req.route.path;
 	}
-	return req.path;
+	// Never the raw path: a webhook URL carries its token in it.
+	return req.baseUrl || "unmatched";
 }
 
 export function metricsMiddleware(req: Request, res: Response, next: NextFunction): void {

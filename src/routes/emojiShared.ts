@@ -16,7 +16,7 @@ export function emojiUpload(fields: multer.Field[]) {
         const cfg = await getServerConfig().catch(() => null);
         const maxBytes = typeof cfg?.emoji_max_bytes === "number" ? cfg.emoji_max_bytes : DEFAULT_EMOJI_MAX_BYTES;
         const limits = maxBytes > 0 ? { fileSize: maxBytes } : undefined;
-        multer({ storage: multer.memoryStorage(), limits }).fields(fields)(req, res, next);
+        multer({ storage: multer.memoryStorage(), limits, defParamCharset: "utf8" }).fields(fields)(req, res, next);
       })
       .catch(next);
   };

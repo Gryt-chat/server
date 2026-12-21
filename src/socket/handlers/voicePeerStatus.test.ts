@@ -71,3 +71,11 @@ describe("voice peer status reports", () => {
     assert.equal(clientsInfo.b.isConnectedToVoice, false);
   });
 });
+
+describe("a stream id over 128 characters", () => {
+  it("is ignored by voice:stream:set", () => {
+    const handlers = member("f", "lounge", "stream-f");
+    handlers["voice:stream:set"]("x".repeat(129));
+    assert.equal(clientsInfo.f.streamID, "stream-f");
+  });
+});

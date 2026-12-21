@@ -481,8 +481,12 @@ export function socketHandler(io: Server, socket: Socket, sfuClient: SFUClient |
   // Register all domain handlers
   for (const [event, handler] of Object.entries(allHandlers)) {
     socket.on(event, async (...args: unknown[]) => {
-      if (await refusedByPlan(event, args[0])) return;
-      return (handler as (...a: unknown[]) => unknown)(...args);
+      try {
+        if (await refusedByPlan(event, args[0])) return;
+        return await (handler as (...a: unknown[]) => unknown)(...args);
+      } catch (err) {
+        consola.error(`Socket handler ${event} failed:`, err);
+      }
     });
   }
 

@@ -32,6 +32,8 @@ import type { EventHandlerMap, HandlerContext } from "./types";
     events, gated by `socket/utils/conversationAccess.ts`. */
 
 const RL_OPEN: RateLimitRule = { limit: 10, windowMs: 60_000, scorePerAction: 1, maxScore: 10, scoreDecayMs: 3000 };
+// Each add or rename goes out to every member. Leaving isn't limited: leaving again needs a new add.
+const RL_GROUP: RateLimitRule = { limit: 20, windowMs: 60_000, scorePerAction: 1, maxScore: 10, scoreDecayMs: 3000 };
 const RL_LIST: RateLimitRule = { limit: 20, windowMs: 60_000, scorePerAction: 0.3, maxScore: 8, scoreDecayMs: 2000 };
 const RL_HISTORY_ASK: RateLimitRule = { limit: 6, windowMs: 60_000, scorePerAction: 1, maxScore: 6, scoreDecayMs: 10_000 };
 
@@ -320,6 +322,11 @@ export function registerDirectMessageHandlers(ctx: HandlerContext): EventHandler
         `create_groups` too, or a group made before it was taken away still grows. */
     'dm:group:add': async (payload: { accessToken: string; conversationId: string; targetServerUserId: string }) => {
       try {
+        const rl = checkRateLimit("dm:group:add", clientsInfo[clientId]?.serverUserId, getClientIp(), RL_GROUP);
+        if (!rl.allowed) {
+          socket.emit("dm:error", { error: "rate_limited", retryAfterMs: rl.retryAfterMs, message: `Too fast. Wait ${Math.ceil((rl.retryAfterMs || 0) / 1000)}s.` });
+          return;
+        }
         if (!payload || typeof payload.accessToken !== "string" || typeof payload.conversationId !== "string" || typeof payload.targetServerUserId !== "string") {
           socket.emit("dm:error", { error: "invalid_payload", message: "Invalid payload" });
           return;
@@ -328,6 +335,12 @@ export function registerDirectMessageHandlers(ctx: HandlerContext): EventHandler
         const auth = await requireAuth(socket, payload, { permission: "send_direct_messages" });
         if (!auth) return;
         if (!requirePermission(socket, auth, "create_groups")) return;
+
+        const cfg = await getServerConfig().catch(() => null);
+        if (cfg && cfg.allow_dms === false) {
+          socket.emit("dm:error", { error: "dms_disabled", message: "Direct messages are turned off on this server" });
+          return;
+        }
 
         const self = auth.tokenPayload.serverUserId;
         const conversation = await getConversation(payload.conversationId);
@@ -416,7 +429,13 @@ export function registerDirectMessageHandlers(ctx: HandlerContext): EventHandler
     /** Both are nullable, and both mean back to the drawn one. */
     'dm:group:update': async (payload: { accessToken: string; conversationId: string; name?: string | null; iconFileId?: string | null }) => {
       try {
-        if (!payload || typeof payload.accessToken !== "string" || typeof payload.conversationId !== "string") {
+        const rl = checkRateLimit("dm:group:update", clientsInfo[clientId]?.serverUserId, getClientIp(), RL_GROUP);
+        if (!rl.allowed) {
+          socket.emit("dm:error", { error: "rate_limited", retryAfterMs: rl.retryAfterMs, message: `Too fast. Wait ${Math.ceil((rl.retryAfterMs || 0) / 1000)}s.` });
+          return;
+        }
+        if (!payload || typeof payload.accessToken !== "string" || typeof payload.conversationId !== "string"
+          || (payload.name !== undefined && payload.name !== null && typeof payload.name !== "string")) {
           socket.emit("dm:error", { error: "invalid_payload", message: "Invalid payload" });
           return;
         }

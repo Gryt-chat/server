@@ -1299,8 +1299,9 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           socket.emit("thread:error", { error: "thread_not_found", message: "That thread no longer exists." });
           return;
         }
-        const limit = typeof payload.limit === "number" ? payload.limit : 50;
-        const before = typeof payload.before === "string" ? new Date(payload.before) : undefined;
+        const limit = Math.min(Math.max(typeof payload.limit === "number" ? Math.floor(payload.limit) : 50, 1), 100);
+        const parsedBefore = typeof payload.before === "string" ? new Date(payload.before) : undefined;
+        const before = parsedBefore && !Number.isNaN(parsedBefore.getTime()) ? parsedBefore : undefined;
 
         const hidden = await blockedServerIdsFor(clientsInfo[clientId]?.serverUserId ?? "");
         const replies = await listThreadMessages(payload.threadId, limit, before);
@@ -1588,7 +1589,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         const created = await insertMessage({
           conversation_id: payload.conversationId,
           sender_server_id: auth.tokenPayload.serverUserId,
-          text,
+          text: canonicalizeMentions(text, topicRights).text,
           attachments: null,
           reactions: null,
         });
@@ -1844,7 +1845,19 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         }
 
         // An edit cannot add a ping the sender could not have sent, and it notifies nobody.
-        const edited = canonicalizeMentions(text, await mentionRights(auth, payload.conversationId, access.kind === "dm", text)).text;
+        let edited = canonicalizeMentions(text, await mentionRights(auth, payload.conversationId, access.kind === "dm", text)).text;
+        const cfg = await getServerConfig().catch(() => null);
+        const profanityMode: ProfanityMode = cfg?.profanity_mode ?? "off";
+        let profanityMatches: { startIndex: number; endIndex: number }[] | undefined;
+        if (profanityMode !== "off") {
+          const result = await processProfanity(edited, profanityMode, cfg?.profanity_censor_style ?? "grawlix");
+          if (result.action === "reject") {
+            socket.emit("chat:error", "Message blocked: contains profanity.");
+            return;
+          }
+          edited = result.text;
+          profanityMatches = result.matches;
+        }
         const updated = await updateMessageText(payload.conversationId, payload.messageId, edited);
         if (!updated) { socket.emit("chat:error", "Failed to edit message"); return; }
 
@@ -1854,6 +1867,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           sender_nickname: user?.nickname ?? "Unknown",
           sender_avatar_file_id: user?.avatar_file_id,
           sender_is_bot: isBotIdentity(user?.gryt_user_id),
+          profanity_matches: profanityMatches,
         };
         const [withAttachments] = await enrichAttachments([enriched]);
         enriched = withAttachments;
