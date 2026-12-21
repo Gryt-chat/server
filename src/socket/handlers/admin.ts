@@ -58,6 +58,7 @@ import { evictUser, resolveGrytUserId } from "../../moderation/evict";
 import { announceMute, pushSfuAudioState } from "../../moderation/timeout";
 import { getVersionStatus } from "../../versionCheck";
 import { collectDiagnostics } from "../../diagnostics";
+import { emitUserPurge, readersByConversation } from "../utils/conversationReaders";
 import { registerAdminChannelHandlers } from "./adminChannels";
 import {
   FALLBACK_ROLE_ID,
@@ -1373,11 +1374,7 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           // measured from upload, so it protects exactly these files.
           const files = await deleteFilesNow(orphanedAttachmentIds);
 
-          const affectedConversations = [...new Set(deletedMessages.map((d) => d.conversation_id))];
-          io.emit("chat:purge_user", {
-            sender_server_user_id: targetId,
-            affected_conversations: affectedConversations,
-          });
+          emitUserPurge(io, targetId, await readersByConversation(deletedMessages.map((d) => d.conversation_id), clientsInfo, sfuClient));
           // No per-message broadcast for their reactions: the client holds
           // those messages and strips the id from the purge event itself.
           consola.info(
