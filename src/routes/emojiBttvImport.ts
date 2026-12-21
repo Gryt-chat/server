@@ -15,7 +15,7 @@ import {
   listEmojis,
 } from "../db";
 import { processEmojiToOptimizedImage } from "../utils/emojiProcessing";
-import { EMOJI_NAME_RE } from "./emojiShared";
+import { EMOJI_NAME_RE, OUTBOUND_TIMEOUT_MS } from "./emojiShared";
 
 const BTTV_API = "https://api.betterttv.net/3";
 const BTTV_CDN = "https://cdn.betterttv.net/emote";
@@ -51,7 +51,7 @@ export function registerBttvRoutes(router: Router): void {
           const cfg = await getServerConfig().catch(() => null);
           const maxEmojiBytes = cfg?.emoji_max_bytes ?? DEFAULT_EMOJI_MAX_BYTES;
 
-          const cdnResp = await fetch(`${BTTV_CDN}/${emoteId}/3x`);
+          const cdnResp = await fetch(`${BTTV_CDN}/${emoteId}/3x`, { signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
           if (!cdnResp.ok) {
             res.status(cdnResp.status).json({
               error: "bttv_cdn_fetch_failed",
@@ -93,7 +93,7 @@ export function registerBttvRoutes(router: Router): void {
       }
 
       const tryFetch = async (path: string): Promise<Record<string, unknown> | null> => {
-        const resp = await fetch(`${BTTV_API}${path}`);
+        const resp = await fetch(`${BTTV_API}${path}`, { signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
         if (!resp.ok) return null;
         const json = await resp.json().catch(() => null);
         if (!json || typeof json !== "object") return null;
@@ -148,7 +148,7 @@ export function registerBttvRoutes(router: Router): void {
 
       Promise.resolve()
         .then(async () => {
-          const resp = await fetch(`${BTTV_API}/users/${userId}`);
+          const resp = await fetch(`${BTTV_API}/users/${userId}`, { signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
           if (!resp.ok) {
             res.status(resp.status).json({ error: "bttv_fetch_failed", message: `BetterTTV returned ${resp.status}` });
             return;
@@ -187,13 +187,13 @@ export function registerBttvRoutes(router: Router): void {
 
       Promise.resolve()
         .then(async () => {
-          const room = await fetch(`${FFZ_ROOM_API}/${encodeURIComponent(login.toLowerCase())}`);
+          const room = await fetch(`${FFZ_ROOM_API}/${encodeURIComponent(login.toLowerCase())}`, { signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
           const twitchId = room.ok ? (await room.json())?.room?.twitch_id : null;
           if (typeof twitchId !== "number") {
             res.status(404).json({ error: "twitch_channel_not_found", message: "No Twitch channel by that name." });
             return;
           }
-          const resp = await fetch(`${BTTV_API}/cached/users/twitch/${twitchId}`);
+          const resp = await fetch(`${BTTV_API}/cached/users/twitch/${twitchId}`, { signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
           if (resp.status === 404) {
             res.status(404).json({ error: "bttv_user_not_found", message: "That channel has no BetterTTV emotes." });
             return;
@@ -249,7 +249,7 @@ export function registerBttvRoutes(router: Router): void {
                 await deleteObject({ folder, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
               }
 
-              const cdnResp = await fetch(`${BTTV_CDN}/${emote.id}/3x`);
+              const cdnResp = await fetch(`${BTTV_CDN}/${emote.id}/3x`, { signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
               if (!cdnResp.ok) {
                 results.push({ name, ok: false, error: "cdn_fetch_failed", message: `CDN returned ${cdnResp.status}` });
                 continue;
