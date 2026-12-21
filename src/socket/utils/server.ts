@@ -105,7 +105,7 @@ export function broadcastChatNew(message: Record<string, unknown>): void {
   const conversationId = typeof message.conversation_id === "string" ? message.conversation_id : "";
   // read_messages and, for a scoped channel, visibility — the same choke point
   // as a member's own message, so a webhook post does not outrun the gate.
-  void recipientClientIds(conversationId, { allowed: true, kind: "channel" }, clientsInfo, null)
+  void recipientClientIds(conversationId, { allowed: true, kind: "channel" }, clientsInfo)
     .then((recipients) => {
       for (const cid of recipients) io.sockets.sockets.get(cid)?.emit("chat:new", message);
     })

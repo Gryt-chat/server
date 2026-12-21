@@ -84,11 +84,7 @@ import {
   resolveConversationAccess,
   type AllowedConversationAccess,
 } from "../utils/conversationAccess";
-import {
-  isConversationAVoiceChannel,
-  isUserConnectedToSpecificVoiceChannel,
-  recipientClientIds as recipientsOf,
-} from "../utils/recipients";
+import { inCall, recipientClientIds as recipientsOf, VOICE_TEXT_OFF, voiceText, voiceWriteRefusal } from "../utils/recipients";
 import {
   appendCachedMessage,
   dropCachedMessage,
@@ -184,21 +180,6 @@ export function messageIdForNonce(senderServerUserId: string, conversationId: st
 function isDuplicateKey(err: unknown): boolean {
   const text = err instanceof Error ? `${(err as { code?: string }).code ?? ""} ${err.message}` : String(err);
   return /SQLITE_CONSTRAINT|UNIQUE constraint failed/.test(text);
-}
-
-let channelTextCache: { channels: Map<string, boolean>; fetchedAt: number } | null = null;
-const CHANNEL_TEXT_CACHE_TTL = 15_000;
-
-async function isTextInVoiceEnabled(channelId: string): Promise<boolean> {
-  const now = Date.now();
-  if (!channelTextCache || now - channelTextCache.fetchedAt > CHANNEL_TEXT_CACHE_TTL) {
-    const chans = await listServerChannels();
-    channelTextCache = {
-      channels: new Map(chans.map((c) => [c.channel_id, c.text_in_voice])),
-      fetchedAt: now,
-    };
-  }
-  return channelTextCache.channels.get(channelId) === true;
 }
 
 const WEBHOOK_PREFIX = "webhook:";
@@ -357,7 +338,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
   /* The shared answer, with this connection's two refs already filled in, so
      every call site below reads the way it did before it moved. */
   function recipientClientIds(conversationId: string, access: AllowedConversationAccess): Promise<string[]> {
-    return recipientsOf(conversationId, access, clientsInfo, sfuClient);
+    return recipientsOf(conversationId, access, clientsInfo);
   }
 
   /* Emits the refusal itself, on the event the rest of that handler refuses
@@ -557,12 +538,13 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         }
 
         // Voice channel gate
-        if (userId && isConversationAVoiceChannel(payload.conversationId, sfuClient)) {
-          if (!await isTextInVoiceEnabled(payload.conversationId)) {
+        const sendVoiceText = await voiceText(payload.conversationId);
+        if (sendVoiceText !== undefined) {
+          if (!sendVoiceText) {
             refuse("Text chat is disabled in this voice channel");
             return;
           }
-          if (!isUserConnectedToSpecificVoiceChannel(userId, payload.conversationId, sfuClient)) {
+          if (!userId || !inCall(clientsInfo, userId, payload.conversationId)) {
             refuse("You must be connected to this voice channel to send messages");
             return;
           }
@@ -1126,15 +1108,10 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         // conversation is one of theirs, which is the DM question.
         if (!(await requireConversationAccess(payload.conversationId, userId))) return;
 
-        if (userId && isConversationAVoiceChannel(payload.conversationId, sfuClient)) {
-          if (!await isTextInVoiceEnabled(payload.conversationId)) {
-            socket.emit("chat:error", "Text chat is disabled in this voice channel");
-            return;
-          }
-          if (!isUserConnectedToSpecificVoiceChannel(userId, payload.conversationId, sfuClient)) {
-            socket.emit("chat:error", "You must be connected to this voice channel");
-            return;
-          }
+        // Not gated on being in the call: both clients fetch as the channel opens, before their voice join lands.
+        if ((await voiceText(payload.conversationId)) === false) {
+          socket.emit("chat:error", VOICE_TEXT_OFF);
+          return;
         }
 
         // Capped: one request could otherwise ask for a whole channel's history in a page.
@@ -1294,6 +1271,10 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
         if (!(await requireConversationAccess(payload.conversationId, userId, "thread:error"))) return;
+        if ((await voiceText(payload.conversationId)) === false) {
+          socket.emit("thread:error", VOICE_TEXT_OFF);
+          return;
+        }
         const thread = await getThread(payload.threadId);
         if (!thread || thread.conversation_id !== payload.conversationId) {
           socket.emit("thread:error", { error: "thread_not_found", message: "That thread no longer exists." });
@@ -1635,6 +1616,8 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
 
         const access = await requireConversationAccess(payload.conversationId, auth.tokenPayload.serverUserId);
         if (!access) return;
+        const voiceRefusal = await voiceWriteRefusal(clientsInfo, auth.tokenPayload.serverUserId, payload.conversationId);
+        if (voiceRefusal) { socket.emit("chat:error", voiceRefusal); return; }
 
         if (!(await mayHere(auth, payload.conversationId, "add_reactions"))) {
           socket.emit("chat:error", {
@@ -1686,6 +1669,8 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         if (!auth) return;
         const access = await requireConversationAccess(payload.conversationId, auth.tokenPayload.serverUserId);
         if (!access) return;
+        const voiceRefusal = await voiceWriteRefusal(clientsInfo, auth.tokenPayload.serverUserId, payload.conversationId);
+        if (voiceRefusal) { socket.emit("chat:error", voiceRefusal); return; }
 
         if (!(await mayHere(auth, payload.conversationId, "add_reactions"))) {
           socket.emit("chat:error", { error: "forbidden", message: "You do not have permission to vote here.", permission: "add_reactions" });
@@ -1767,7 +1752,6 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         const deleted = await deleteMessageEverywhere({
           io,
           clientsInfo,
-          sfuClient,
           conversationId: payload.conversationId,
           messageId: payload.messageId,
           message,
@@ -1820,6 +1804,8 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
 
         const access = await requireConversationAccess(payload.conversationId, auth.tokenPayload.serverUserId);
         if (!access) return;
+        const voiceRefusal = await voiceWriteRefusal(clientsInfo, auth.tokenPayload.serverUserId, payload.conversationId);
+        if (voiceRefusal) { socket.emit("chat:error", voiceRefusal); return; }
 
         const message = await getMessageById(payload.conversationId, payload.messageId);
         if (!message) { socket.emit("chat:error", "Message not found"); return; }
@@ -1964,6 +1950,10 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         }
         if (!payload || typeof payload.conversationId !== "string") { socket.emit("chat:error", "Invalid pins payload"); return; }
         if (!(await requireConversationAccess(payload.conversationId, userId))) return;
+        if ((await voiceText(payload.conversationId)) === false) {
+          socket.emit("chat:error", VOICE_TEXT_OFF);
+          return;
+        }
 
         const hidden = await blockedServerIdsFor(userId ?? "");
         const pinned = (await listPinnedMessages(payload.conversationId, MAX_PINS)).filter((m) => !hidden.has(m.sender_server_id));

@@ -180,7 +180,6 @@ async function remove(
   const deleted = await deleteMessageEverywhere({
     io: refs.io,
     clientsInfo: refs.clientsInfo,
-    sfuClient: refs.sfuClient,
     conversationId: channelId.trim(),
     messageId: messageId.trim(),
     message,

@@ -20,7 +20,7 @@ export async function settleChatAttachment(fileId: string): Promise<void> {
 
 /** Sends each message carrying a file again, with its attachments as they are now. */
 export async function resendMessagesWithFile(fileId: string): Promise<void> {
-  // The socket layer's refs, which carry the SFU client that working out a channel's readers needs.
+  // The socket layer's refs, which carry the clients that working out a channel's readers needs.
   const refs = pluginRefs();
   if (!refs) return;
   for (const { conversation_id, message_id } of await listMessagesWithFile(fileId)) {
@@ -32,7 +32,7 @@ export async function resendMessagesWithFile(fileId: string): Promise<void> {
     const [enriched] = await enrichAttachments([{ ...message, sender_nickname: sender?.nickname ?? message.sender_nickname }]);
     if (!enriched?.enriched_attachments) continue;
     const payload = { conversation_id, message_id, enriched_attachments: enriched.enriched_attachments };
-    for (const cid of await recipientClientIds(conversation_id, access, refs.clientsInfo, refs.sfuClient)) {
+    for (const cid of await recipientClientIds(conversation_id, access, refs.clientsInfo)) {
       refs.io.sockets.sockets.get(cid)?.emit("chat:attachments", payload);
     }
   }

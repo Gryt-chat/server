@@ -87,7 +87,7 @@ async function view(m: MessageRecord): Promise<MessageRecord> {
 async function emit(conversationId: string, event: string, payload: object): Promise<void> {
   const refs = pluginRefs();
   if (!refs) return;
-  for (const cid of await recipientClientIds(conversationId, CHANNEL_ACCESS, refs.clientsInfo, refs.sfuClient)) {
+  for (const cid of await recipientClientIds(conversationId, CHANNEL_ACCESS, refs.clientsInfo)) {
     refs.io.sockets.sockets.get(cid)?.emit(event, payload);
   }
 }
@@ -180,7 +180,7 @@ export function attachLiveSync(c: Client, media: ImportMedia): void {
     const id = importedId("message", m.id);
     const message = await getMessageById(place.conversationId, id);
     if (!message) return;
-    await deleteMessageEverywhere({ io: refs.io, clientsInfo: refs.clientsInfo, sfuClient: refs.sfuClient, conversationId: place.conversationId, messageId: id, message, access: CHANNEL_ACCESS });
+    await deleteMessageEverywhere({ io: refs.io, clientsInfo: refs.clientsInfo, conversationId: place.conversationId, messageId: id, message, access: CHANNEL_ACCESS });
   }));
 
   const react = (add: boolean) =>
