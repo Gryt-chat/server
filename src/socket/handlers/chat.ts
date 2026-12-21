@@ -1299,8 +1299,9 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           socket.emit("thread:error", { error: "thread_not_found", message: "That thread no longer exists." });
           return;
         }
-        const limit = typeof payload.limit === "number" ? payload.limit : 50;
-        const before = typeof payload.before === "string" ? new Date(payload.before) : undefined;
+        const limit = Math.min(Math.max(typeof payload.limit === "number" ? Math.floor(payload.limit) : 50, 1), 100);
+        const parsedBefore = typeof payload.before === "string" ? new Date(payload.before) : undefined;
+        const before = parsedBefore && !Number.isNaN(parsedBefore.getTime()) ? parsedBefore : undefined;
 
         const hidden = await blockedServerIdsFor(clientsInfo[clientId]?.serverUserId ?? "");
         const replies = await listThreadMessages(payload.threadId, limit, before);
