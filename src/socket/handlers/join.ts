@@ -558,7 +558,7 @@ export function registerJoinHandlers(ctx: HandlerContext): EventHandlerMap {
             return;
           }
 
-          const inviteCode = challenge.inviteCode || "";
+          const inviteCode = (challenge.inviteCode || "").toLowerCase();
           if (inviteCode) {
             // Before consuming, so a refusal does not spend a use. Keyed on the
             // code, so the limit holds across every machine with the link.
