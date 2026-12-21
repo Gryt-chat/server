@@ -92,8 +92,11 @@ export function registerDmKeyHandlers(ctx: HandlerContext): EventHandlerMap {
 
       const binding = payload?.binding ?? null;
 
-      // Null is a real thing to send, rather than leaving a key nobody holds for
-      // people to keep encrypting to.
+      // A clear would let the next identity skip the handover below, so only the owner's reset-dm-key does it.
+      if (binding === null && user.dm_key_binding) {
+        reply({ ok: false, error: "clear_refused", message: "A device can't withdraw your DM key here. The server owner can reset it." });
+        return;
+      }
       if (binding !== null) {
         if (typeof binding !== "string") return;
         if (binding.length > MAX_BINDING_BYTES) return;
