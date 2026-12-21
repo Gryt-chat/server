@@ -834,6 +834,42 @@ describe("group conversations", () => {
     assert.ok(alice.received("dm:error").length > 0);
     assert.ok((await listFor(alice)).some((c) => c.conversation_id === pairId), "the pair conversation was left");
   });
+
+  describe("changing one", () => {
+    let conversationId: string;
+    const nameOf = async () => (await listFor(alice)).find((c) => c.conversation_id === conversationId)?.name;
+
+    it("refuses a name that isn't text instead of clearing it", async () => {
+      conversationId = await makeGroup();
+      await alice.handlers["dm:group:update"]({ accessToken: alice.accessToken, conversationId, name: "Kept" });
+      clearAll();
+      await alice.handlers["dm:group:update"]({ accessToken: alice.accessToken, conversationId, name: 42 as unknown as string });
+
+      assert.equal((alice.received("dm:error")[0] as { error?: string } | undefined)?.error, "invalid_payload");
+      assert.equal(await nameOf(), "Kept");
+    });
+
+    it("adds nobody while direct messages are off", async () => {
+      const newcomer = await connectMember("Newcomer");
+      await updateServerConfig({ allowDms: false });
+      clearAll();
+      await bob.handlers["dm:group:add"]({ accessToken: bob.accessToken, conversationId, targetServerUserId: newcomer.serverUserId });
+      await updateServerConfig({ allowDms: true });
+
+      assert.equal((bob.received("dm:error")[0] as { error?: string } | undefined)?.error, "dms_disabled");
+      assert.equal((await listFor(newcomer)).some((c) => c.conversation_id === conversationId), false);
+    });
+
+    it("stops a member renaming it in a loop, which reaches every member each time", async () => {
+      clearAll();
+      for (let i = 0; i < 15; i++) {
+        await bob.handlers["dm:group:update"]({ accessToken: bob.accessToken, conversationId, name: `Name ${i}` });
+      }
+
+      assert.ok(bob.received("dm:error").some((e) => (e as { error?: string }).error === "rate_limited"));
+      assert.equal(await nameOf(), "Name 9", "only the first ten in a burst go through");
+    });
+  });
 });
 
 /** An envelope the server cannot read, and the two shapes that would put a copy
