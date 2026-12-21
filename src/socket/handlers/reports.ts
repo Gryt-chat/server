@@ -411,7 +411,7 @@ export function registerReportHandlers(ctx: HandlerContext): EventHandlerMap {
           // An MLS message was never here to delete, and announcing one would name the DM to everybody.
           if (payload.conversationId && (await getMessageById(payload.conversationId, payload.messageId))) {
             await deleteMessage(payload.conversationId, payload.messageId);
-            const readers = (await readersByConversation([payload.conversationId], clientsInfo, sfuClient)).get(payload.conversationId) ?? [];
+            const readers = (await readersByConversation([payload.conversationId], clientsInfo)).get(payload.conversationId) ?? [];
             for (const cid of readers) {
               io.sockets.sockets.get(cid)?.emit("chat:deleted", {
                 conversation_id: payload.conversationId,
@@ -461,7 +461,7 @@ export function registerReportHandlers(ctx: HandlerContext): EventHandlerMap {
             }
           }
 
-          const readers = await readersByConversation(deletedMessages.map((d) => d.conversation_id), clientsInfo, sfuClient);
+          const readers = await readersByConversation(deletedMessages.map((d) => d.conversation_id), clientsInfo);
           for (const del of deletedMessages) {
             for (const cid of readers.get(del.conversation_id) ?? []) {
               io.sockets.sockets.get(cid)?.emit("chat:deleted", {
