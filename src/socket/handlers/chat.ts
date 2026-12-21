@@ -1820,6 +1820,11 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           socket.emit("chat:error", { error: "poll_not_editable", message: "Polls can't be edited." });
           return;
         }
+        // The edit is plaintext, so storing it beside a sealed message's ciphertext would leak the new version.
+        if (message.sealed) {
+          socket.emit("chat:error", { error: "sealed_not_editable", message: "Encrypted messages can't be edited." });
+          return;
+        }
 
         if (!(await mayHere(auth, payload.conversationId, "edit_own_messages"))) {
           socket.emit("chat:error", {
