@@ -1124,8 +1124,14 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           socket.emit("server:error", { error: "invalid_payload", message: "registrationId is required." });
           return;
         }
+        if (payload.rank !== undefined && !Number.isFinite(payload.rank)) {
+          socket.emit("server:error", { error: "invalid_payload", message: "rank must be a number." });
+          return;
+        }
 
-        const wanted = normalizePermissions(payload.permissions ?? []);
+        const bot = await getBotByRegistrationId(payload.registrationId.trim());
+        // Absent means unchanged. Kept grants still pass the ceiling, as a rank change can widen what they reach.
+        const wanted = normalizePermissions(payload.permissions ?? bot?.granted_permissions ?? []);
         const overreach = wanted.filter((p) => !auth.permissions.has(p));
         if (overreach.length > 0) {
           socket.emit("server:error", {
@@ -1135,7 +1141,6 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
 
-        const bot = await getBotByRegistrationId(payload.registrationId.trim());
         const nextRank = payload.rank === undefined ? bot?.rank : Math.max(0, Math.floor(Number(payload.rank)));
         if (bot && !(bot.rank < auth.rank && Number(nextRank) < auth.rank)) {
           socket.emit("server:error", { error: "forbidden", message: "Cannot change a bot to or from your own rank or above." });
