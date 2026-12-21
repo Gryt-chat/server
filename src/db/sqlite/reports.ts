@@ -34,9 +34,11 @@ export async function insertReport(record: {
 
 export async function listReports(statusFilter?: string, limit = 100): Promise<ReportRecord[]> {
   const db = getSqliteDb();
-  const rows = db.prepare(`SELECT * FROM reports ORDER BY created_at DESC LIMIT ?`).all(limit) as Record<string, unknown>[];
-  const reports = rows.map(rowToReport);
-  return statusFilter ? reports.filter((r) => r.status === statusFilter) : reports;
+  // Unlimited with a status: the pending reads decide duplicates and what a resolve reaches.
+  const rows = (statusFilter
+    ? db.prepare(`SELECT * FROM reports WHERE status = ? ORDER BY created_at DESC`).all(statusFilter)
+    : db.prepare(`SELECT * FROM reports ORDER BY created_at DESC LIMIT ?`).all(limit)) as Record<string, unknown>[];
+  return rows.map(rowToReport);
 }
 
 export async function resolveReport(reportId: string, resolution: "approved" | "deleted", resolvedByServerUserId: string): Promise<boolean> {
@@ -93,7 +95,7 @@ export async function getAggregatedPendingReports(): Promise<
     else { byMessage.set(key, { message_id: r.message_id, conversation_id: r.conversation_id, message_text: r.message_text, message_attachments: r.message_attachments, message_sender_server_id: r.message_sender_server_id, message_sender_nickname: r.message_sender_nickname, unverified: r.unverified, reporters: new Set([r.reporter_server_user_id]), first_reported_at: r.created_at, report_ids: [r.report_id] }); }
   }
   return [...byMessage.values()].map((v) => ({ ...v, report_count: v.reporters.size, reporters: [...v.reporters] }))
-    .sort((a, b) => b.report_count - a.report_count || b.first_reported_at.getTime() - a.first_reported_at.getTime());
+    .sort((a, b) => b.report_count - a.report_count || a.first_reported_at.getTime() - b.first_reported_at.getTime());
 }
 
 export async function deleteAllMessagesByUser(senderServerUserId: string): Promise<Array<{ conversation_id: string; message_id: string }>> {
