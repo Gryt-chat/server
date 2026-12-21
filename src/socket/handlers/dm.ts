@@ -18,13 +18,15 @@ import {
   openDirectConversation,
   setConversationIcon,
   setConversationName,
+  setConversationTheme,
   eitherHasBlocked,
 } from "../../db";
 import { isBotIdentity } from "../../auth/identity";
 import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
 import { requireAuth, requirePermission } from "../middleware/auth";
 import { fileReadVerdict } from "../../services/fileAccess";
-import { CONTACT_REFUSALS, mayMessage } from "../utils/contactGate";
+import { CONTACT_REFUSALS, mayMessage, peerOf } from "../utils/contactGate";
+import { readDmTheme, storedDmTheme, type DmTheme } from "../../utils/dmTheme";
 import { formatAddedMessage, postConversationSystemMessage } from "../utils/systemMessages";
 import type { EventHandlerMap, HandlerContext } from "./types";
 
@@ -49,6 +51,8 @@ export interface DirectConversationView {
   name: string | null;
   /** Null means draw one from the name, not "no picture". */
   icon_file_id: string | null;
+  /** Null is the default look. Clients still run @gryt/core's parseDmTheme on it. */
+  theme: DmTheme | null;
   created_at: string;
   last_message_at: string | null;
   /** Everybody but you, in the order the server holds them. */
@@ -108,6 +112,7 @@ async function buildViews(
       kind: c.kind,
       name: c.name,
       icon_file_id: c.icon_file_id,
+      theme: storedDmTheme(c.theme),
       created_at: c.created_at.toISOString(),
       last_message_at: c.last_message_at ? c.last_message_at.toISOString() : null,
       members,
@@ -456,6 +461,50 @@ export function registerDirectMessageHandlers(ctx: HandlerContext): EventHandler
       } catch (err) {
         consola.error("dm:group:update failed", err);
         socket.emit("dm:error", { error: "failed", message: "Could not update the group" });
+      }
+    },
+
+    /** Anyone in it may change it, in a pair or a group. Null goes back to the default. */
+    'dm:theme:set': async (payload: { accessToken: string; conversationId: string; theme?: object | null }) => {
+      try {
+        const rl = checkRateLimit("dm:theme:set", clientsInfo[clientId]?.serverUserId, getClientIp(), RL_OPEN);
+        if (!rl.allowed) {
+          socket.emit("dm:error", { error: "rate_limited", retryAfterMs: rl.retryAfterMs, message: `Too fast. Wait ${Math.ceil((rl.retryAfterMs || 0) / 1000)}s.` });
+          return;
+        }
+
+        if (!payload || typeof payload.accessToken !== "string" || typeof payload.conversationId !== "string" || !("theme" in payload)) {
+          socket.emit("dm:error", { error: "invalid_payload", message: "Invalid payload" });
+          return;
+        }
+        const theme = payload.theme === null ? null : readDmTheme(payload.theme);
+        if (theme === undefined) {
+          socket.emit("dm:error", { error: "invalid_theme", message: "That theme can't be used" });
+          return;
+        }
+
+        const auth = await requireAuth(socket, payload, { permission: "send_direct_messages" });
+        if (!auth) return;
+
+        const self = auth.tokenPayload.serverUserId;
+        const conversation = await getConversation(payload.conversationId);
+        const memberIds = conversation ? await listConversationMemberIds(payload.conversationId) : [];
+        if (!conversation || !memberIds.includes(self)) {
+          socket.emit("dm:error", { error: "not_found", message: "No such conversation" });
+          return;
+        }
+        // Same gate as a message: the other person sees the change.
+        const peer = conversation.kind === "dm" ? peerOf(memberIds, self) : null;
+        if (peer && !(await mayMessage(self, peer))) {
+          socket.emit("dm:error", CONTACT_REFUSALS.messages);
+          return;
+        }
+
+        await setConversationTheme(payload.conversationId, theme ? JSON.stringify(theme) : null);
+        await broadcastConversation(io, clientsInfo, payload.conversationId, memberIds);
+      } catch (err) {
+        consola.error("dm:theme:set failed", err);
+        socket.emit("dm:error", { error: "failed", message: "Could not change the theme" });
       }
     },
 

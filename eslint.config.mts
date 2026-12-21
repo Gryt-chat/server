@@ -86,6 +86,7 @@ export default tseslint.config(
       'src/import/discord/importer.ts',
       'src/plugins/host.ts',
       'src/services/storeUploadedFile.ts',
+      'src/utils/dmTheme.ts',
       'src/utils/memberCard.ts',
     ],
     rules: { '@typescript-eslint/no-restricted-types': 'off' },

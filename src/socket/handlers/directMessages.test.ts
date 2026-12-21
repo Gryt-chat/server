@@ -21,6 +21,7 @@ import type { Clients } from "../../types";
 import { generateAccessToken } from "../../utils/jwt";
 import { refreshClientPermissions } from "../utils/standing";
 import { resetChannelIdCache } from "../utils/conversationAccess";
+import { CONTACT_REFUSALS } from "../utils/contactGate";
 import { registerChatHandlers } from "./chat";
 import { registerDirectMessageHandlers } from "./dm";
 import type { EventHandlerMap, HandlerContext } from "./types";
@@ -988,5 +989,53 @@ describe("asking your own other devices for a DM's history", () => {
     assert.deepEqual(phone.received("dm:history:asked"), [{ conversationId, from: alice.serverUserId }]);
     assert.deepEqual(alice.received("dm:history:asked"), [], "the asking device isn't asked");
     assert.deepEqual(bob.received("dm:history:asked"), [], "the other person isn't asked");
+  });
+});
+
+describe("a conversation's theme", () => {
+  const ocean = { id: "ocean", sent: { kind: "gradient", from: "#1D4ED8", to: "#0369a1" }, received: "#dbeafe", background: { kind: "none" } };
+
+  function themeIn(who: Participant, conversationId: string): unknown {
+    const views = who.received("dm:opened") as { conversation_id: string; theme?: unknown }[];
+    return views.filter((v) => v.conversation_id === conversationId).at(-1)?.theme;
+  }
+
+  it("reaches every member's devices, normalised, and null clears it", async () => {
+    const pairId = await openDm(alice, bob);
+    const phone = await connectMember("Bob", bob.grytUserId);
+    await alice.handlers["chat:send"]({ accessToken: alice.accessToken, conversationId: pairId, text: "hi" });
+    clearAll();
+
+    await bob.handlers["dm:theme:set"]({ accessToken: bob.accessToken, conversationId: pairId, theme: ocean });
+    const stored = { ...ocean, sent: { kind: "gradient", from: "#1d4ed8", to: "#0369a1" } };
+    for (const who of [alice, bob, phone]) assert.deepEqual(themeIn(who, pairId), stored);
+    assert.equal(mallory.received("dm:opened").length, 0);
+
+    await alice.handlers["dm:theme:set"]({ accessToken: alice.accessToken, conversationId: pairId, theme: null });
+    assert.equal(themeIn(bob, pairId), null);
+  });
+
+  it("refuses a bad shape, an outsider, and a peer who isn't taking messages", async () => {
+    const pairId = await openDm(alice, bob);
+    clearAll();
+    const set = (who: Participant, theme: unknown) =>
+      who.handlers["dm:theme:set"]({ accessToken: who.accessToken, conversationId: pairId, theme });
+
+    await set(alice, { ...ocean, received: "blue" });
+    await set(alice, { ...ocean, background: { kind: "picture", file: "f1" } });
+    await set(alice, { ...ocean, sent: { ...ocean.sent, pad: "x".repeat(600) } });
+    await set(alice, { ...ocean, accentColor: "#ff0000" });
+    await set(mallory, ocean);
+    assert.deepEqual(alice.received("dm:error").map((e) => (e as { error: string }).error), ["invalid_theme", "invalid_theme", "invalid_theme", "invalid_theme"]);
+    assert.deepEqual(mallory.received("dm:error"), [{ error: "not_found", message: "No such conversation" }]);
+
+    await setContactPrefs(bob.grytUserId, { messages: "nobody", calls: "friends" });
+    try {
+      await set(alice, ocean);
+      assert.deepEqual(alice.received("dm:error").at(-1), CONTACT_REFUSALS.messages);
+    } finally {
+      await setContactPrefs(bob.grytUserId, { messages: "everyone", calls: "friends" });
+    }
+    assert.equal(alice.received("dm:opened").length, 0, "a refused theme was stored");
   });
 });

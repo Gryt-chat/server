@@ -98,6 +98,8 @@ export interface ConversationRecord {
   /** Null means the clients draw one from the name: a stored generated image
       would freeze against a rename. */
   icon_file_id: string | null;
+  /** JSON from utils/dmTheme, or null for the default look. Both kinds. */
+  theme: string | null;
   created_by_server_user_id: string | null;
   created_at: Date;
   last_message_at: Date | null;
