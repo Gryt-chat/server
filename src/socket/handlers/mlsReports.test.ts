@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import type { Permission } from "../../constants/permissions";
+import { upsertServerChannel } from "../../db/sqlite/channels";
 import { initSqlite } from "../../db/sqlite/connection";
 import { createRoleDefinition } from "../../db/sqlite/roleDefinitions";
 import { createServerConfigIfNotExists, setServerRole } from "../../db/sqlite/servers";
@@ -190,6 +191,7 @@ before(async () => {
   process.env.DATA_DIR = dir;
   await initSqlite();
   await createServerConfigIfNotExists();
+  await upsertServerChannel({ channelId: "general", name: "general", type: "text" });
   alice = await connect("Alice", REPORTER);
   bob = await connect("Bob", REPORTER);
   carol = await connect("Carol", REPORTER);

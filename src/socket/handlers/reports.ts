@@ -4,6 +4,7 @@ import type { HandlerContext, EventHandlerMap } from "./types";
 import { requireAuth, requireOutranks, requirePermission } from "../middleware/auth";
 import { evictUser, resolveGrytUserId } from "../../moderation/evict";
 import { syncAllClients, broadcastMemberList } from "../utils/clients";
+import { resolveConversationAccess } from "../utils/conversationAccess";
 import { emitUserPurge, readersByConversation } from "../utils/conversationReaders";
 import {
   getMessageById,
@@ -151,7 +152,9 @@ export function registerReportHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
 
-        const message = await getMessageById(payload.conversationId, payload.messageId);
+        // A conversation you can't read answers like a missing message, so this can't probe either.
+        const access = await resolveConversationAccess(payload.conversationId, auth.tokenPayload.serverUserId);
+        const message = access.allowed ? await getMessageById(payload.conversationId, payload.messageId) : null;
         if (!message) {
           socket.emit("chat:error", "Message not found");
           return;
@@ -402,14 +405,15 @@ export function registerReportHandlers(ctx: HandlerContext): EventHandlerMap {
             action: "approve",
           });
         } else if (payload.action === "delete") {
-          await resolveAllReportsForMessage(
+          const resolved = await resolveAllReportsForMessage(
             payload.messageId,
             "deleted",
             auth.tokenPayload.serverUserId,
             payload.conversationId || undefined,
           );
+          // Only a reported message: manage_reports is not a way to delete any message by id.
           // An MLS message was never here to delete, and announcing one would name the DM to everybody.
-          if (payload.conversationId && (await getMessageById(payload.conversationId, payload.messageId))) {
+          if (resolved > 0 && payload.conversationId && (await getMessageById(payload.conversationId, payload.messageId))) {
             await deleteMessage(payload.conversationId, payload.messageId);
             const readers = (await readersByConversation([payload.conversationId], clientsInfo)).get(payload.conversationId) ?? [];
             for (const cid of readers) {

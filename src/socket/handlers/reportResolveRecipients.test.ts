@@ -52,7 +52,7 @@ async function connect(name: string, permissions: Permission[], rank: number) {
   };
 }
 
-const MEMBER: Permission[] = ["read_messages", "send_messages", "view_members"];
+const MEMBER: Permission[] = ["read_messages", "send_messages", "view_members", "report_messages"];
 const post = (conversation_id: string, sender_server_id: string, text: string) =>
   insertMessage({ conversation_id, sender_server_id, text, attachments: null, reactions: null } as Parameters<typeof insertMessage>[0]);
 
@@ -83,6 +83,7 @@ after(() => {
 describe("resolving a report tells only the conversation's readers", () => {
   it("sends a DM deletion to the DM's members, not to everyone", async () => {
     const m = await post(dm, nils.serverUserId, "rude");
+    await kari.handlers["chat:report"]({ accessToken: kari.accessToken, conversationId: dm, messageId: m.message_id });
     await mod.handlers["reports:resolve"]({ accessToken: mod.accessToken, messageId: m.message_id, conversationId: dm, action: "delete" });
     assert.equal(kari.seen("chat:deleted").length, 1);
     assert.deepEqual(eli.seen("chat:deleted"), []);
