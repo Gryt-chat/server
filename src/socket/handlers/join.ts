@@ -779,8 +779,9 @@ export function registerJoinHandlers(ctx: HandlerContext): EventHandlerMap {
           });
         }
 
+        // Awaited: on a fresh server this seeds the channels the joined line below goes into.
         try {
-          sendServerDetails(socket, clientsInfo, serverId);
+          await sendServerDetails(socket, clientsInfo, serverId);
         } catch (e) {
           consola.error("Failed to send server details after join:", e);
         }
