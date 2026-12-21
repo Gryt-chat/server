@@ -29,7 +29,7 @@ function num(v: unknown): number | undefined {
 }
 
 function filterFrom(p: Record<string, unknown> | null | undefined): StorageFileFilter {
-  const days = num(p?.olderThanDays);
+  const days = Math.min(num(p?.olderThanDays) ?? 0, 36500);
   return {
     conversationId: str(p?.conversationId),
     kind: KINDS.includes(p?.kind as StorageKind) ? (p?.kind as StorageKind) : undefined,
@@ -84,7 +84,7 @@ export function registerStorageHandlers(ctx: HandlerContext): EventHandlerMap {
       if (!(await allowed())) return;
       const sort = SORTS.includes(p?.sort as StorageSort) ? (p?.sort as StorageSort) : "size";
       const dir = p?.dir === "asc" ? "asc" : "desc";
-      const limit = Math.min(num(p?.limit) ?? 50, 200);
+      const limit = Math.max(1, Math.min(Math.floor(num(p?.limit) ?? 50), 200));
       const offset = typeof p?.offset === "number" && p.offset >= 0 ? Math.floor(p.offset) : 0;
       const page = listStorageFiles(filterFrom(p), sort, dir, limit, offset);
       socket.emit("storage:files", { ...page, items: await withPeople(page.items), offset, requestId: str(p?.requestId, 64) });

@@ -97,7 +97,13 @@ export function sanitizeSvg(buffer: Buffer): SvgValidationResult {
     };
   }
 
-  const doc = new JSDOM(clean, { contentType: "image/svg+xml" }).window.document;
+  // DOMPurify writes HTML, so XML can still refuse what it kept: &nbsp;, a second root, stray text.
+  let doc: Document;
+  try {
+    doc = new JSDOM(clean, { contentType: "image/svg+xml" }).window.document;
+  } catch {
+    return { valid: false, reason: "That SVG could not be read." };
+  }
   const root = doc.querySelector("svg");
   if (!root) {
     return { valid: false, reason: "That file is not a valid SVG." };

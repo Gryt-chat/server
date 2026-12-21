@@ -7,13 +7,17 @@ import { VOICE_TEXT_OFF, voiceText } from "../socket/utils/recipients";
 
 export const messagesRouter = express.Router();
 
+export function pageLimit(raw: Request["query"][string]): number {
+  return raw ? Math.min(Math.max(Number(raw), 1), 200) : 50;
+}
+
 messagesRouter.use(requireBearerToken);
 
 messagesRouter.get(
   "/:conversationId",
   (req: Request, res: Response, next: NextFunction): void => {
     const { conversationId } = req.params as { conversationId: string };
-    const limit = req.query.limit ? Math.min(Number(req.query.limit), 200) : 50;
+    const limit = pageLimit(req.query.limit);
     const before = req.query.before ? new Date(String(req.query.before)) : undefined;
 
     // A bearer token says they are a member, not that this conversation is one

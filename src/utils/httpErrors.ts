@@ -40,6 +40,11 @@ export function apiErrorHandler(err: unknown, _req: Request, res: Response, _nex
     res.status(413).json({ error: "file_too_large", message: "File too large." });
     return;
   }
+  // Every other multer code is a malformed form: a wrong field name, too many files or parts.
+  if (e.name === "MulterError") {
+    res.status(400).json({ error: "invalid_upload", message: typeof e.message === "string" ? e.message : "Invalid upload." });
+    return;
+  }
   if (typeof e.message === "string" && e.message.toLowerCase().includes("unsupported")) {
     res.status(400).json({ error: "invalid_file", message: e.message });
     return;
