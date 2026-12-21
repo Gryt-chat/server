@@ -558,7 +558,7 @@ export function registerJoinHandlers(ctx: HandlerContext): EventHandlerMap {
             return;
           }
 
-          const inviteCode = challenge.inviteCode || "";
+          const inviteCode = (challenge.inviteCode || "").toLowerCase();
           if (inviteCode) {
             // Before consuming, so a refusal does not spend a use. Keyed on the
             // code, so the limit holds across every machine with the link.
@@ -779,8 +779,9 @@ export function registerJoinHandlers(ctx: HandlerContext): EventHandlerMap {
           });
         }
 
+        // Awaited: on a fresh server this seeds the channels the joined line below goes into.
         try {
-          sendServerDetails(socket, clientsInfo, serverId);
+          await sendServerDetails(socket, clientsInfo, serverId);
         } catch (e) {
           consola.error("Failed to send server details after join:", e);
         }

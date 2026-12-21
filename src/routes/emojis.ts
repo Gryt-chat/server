@@ -165,10 +165,6 @@ emojisRouter.post(
           }
           try {
             const existingEmoji = usedNames.has(entry.name) ? await getEmoji(entry.name) : null;
-            if (existingEmoji) {
-              consola.debug("[EmojiUpload] Replacing existing emoji:", entry.name);
-              await deleteObject({ folder, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
-            }
             consola.debug("[EmojiUpload] Processing image:", { name: entry.name, mime: entry.mime, bufferSize: entry.buffer.length });
             const { processed, ext, contentType } = await processEmojiToOptimizedImage(entry.buffer, entry.mime.toLowerCase());
             consola.debug("[EmojiUpload] Sharp resize done:", { name: entry.name, ext, processedSize: processed.length });
@@ -182,6 +178,10 @@ emojisRouter.post(
             consola.debug("[EmojiUpload] Inserting into DB:", { name: entry.name, fileId, key, serverUserId });
             await insertEmoji({ name: entry.name, file_id: fileId, s3_key: key, uploaded_by_server_user_id: serverUserId });
             consola.debug("[EmojiUpload] DB insert done:", entry.name);
+            // Last, so a failed replacement leaves the old emoji working. Same ext means same key.
+            if (existingEmoji && existingEmoji.s3_key !== key) {
+              await deleteObject({ folder, key: existingEmoji.s3_key }).catch((e) => consola.warn("S3 delete failed", e));
+            }
 
             usedNames.add(entry.name);
             results.push({ name: entry.name, file_id: fileId, ok: true });

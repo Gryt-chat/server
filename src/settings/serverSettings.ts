@@ -11,6 +11,7 @@ import {
 import { invalidateSystemChannelCache } from "../socket/utils/systemMessages";
 import { broadcastServerUiUpdate } from "../socket/utils/server";
 import { syncMdnsAdvertising } from "../mdns";
+import { isDiscoverable } from "../config/discoverable";
 import { VALID_CENSOR_STYLES, type CensorStyle } from "../utils/profanityFilter";
 import { SPAM_SENSITIVITIES, type SpamSensitivity } from "../moderation/spamFilter";
 import { CHAT_VIDEO_MODES, type ChatVideoMode } from "./chatVideoMode";
@@ -211,7 +212,7 @@ export function settingsView(cfg: ServerConfigRecord, serverId: string, isOwner:
     systemChannelId: cfg.system_channel_id ?? null,
     lanOpen: !!cfg.lan_open,
     joinPolicy: cfg.join_policy ?? "invite",
-    discoverable: cfg.discoverable !== false,
+    discoverable: isDiscoverable(cfg),
     spamFilter: cfg.spam_filter_enabled !== false,
     spamSensitivity: cfg.spam_filter_sensitivity ?? "normal",
     videoProfiles: cfg.video_profiles_enabled !== false,

@@ -3,6 +3,7 @@ import { startWorkerCapabilityPolling } from "./services/workerCapabilities";
 import { join } from "path";
 import { config } from "dotenv";
 import { applyCors, isOriginAllowed, readAllowedOrigins } from "./config/cors";
+import { discoverableByEnv, isDiscoverable } from "./config/discoverable";
 import { RL_HTTP_API, RL_HTTP_CHAT_UPLOAD, RL_HTTP_EMOJI_WRITE, RL_HTTP_FILE, RL_HTTP_OUTBOUND, RL_HTTP_PUBLIC, RL_HTTP_UPLOAD, httpRateLimit } from "./middleware/rateLimitHttp";
 config({ path: "config.env", override: false });
 config({ override: false });
@@ -155,7 +156,7 @@ initSqlite()
       // Gryt Cloud sets SERVER_DISPLAY_NAME, since SERVER_NAME is also part of the SFU id.
       displayName: process.env.SERVER_DISPLAY_NAME || process.env.SERVER_NAME || undefined,
       description: process.env.SERVER_DESCRIPTION || undefined,
-      discoverable: (process.env.SERVER_DISCOVERABLE || "").toLowerCase() !== "false",
+      discoverable: discoverableByEnv(),
     });
     // Now that the config is readable, advertise if `discoverable` allows it.
     await syncMdnsAdvertising(PORT);
@@ -260,7 +261,7 @@ app.get("/info", httpRateLimit("http:public", RL_HTTP_PUBLIC), async (_req, res)
       );
     }
 
-    if (cfg && cfg.discoverable === false && !isMember) {
+    if (!isDiscoverable(cfg) && !isMember) {
       res.status(404).json({ error: "not_found" });
       return;
     }

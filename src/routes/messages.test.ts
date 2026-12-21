@@ -13,7 +13,7 @@ import { initSqlite } from "../db/sqlite/connection";
 import { createServerConfigIfNotExists, setServerRole } from "../db/sqlite/servers";
 import { upsertUser } from "../db/sqlite/users";
 import { generateAccessToken } from "../utils/jwt";
-import { messagesRouter } from "./messages";
+import { messagesRouter, pageLimit } from "./messages";
 
 let dir: string;
 let server: Server;
@@ -50,5 +50,19 @@ describe("GET /api/messages in a voice channel", () => {
   it("refuses history when the channel has text off, as the socket does", async () => {
     assert.equal((await get("quiet")).status, 403);
     assert.equal((await get("lounge")).status, 200);
+  });
+});
+
+describe("REST message page size", () => {
+  it("defaults to 50 and caps at 200", () => {
+    assert.equal(pageLimit(undefined), 50);
+    assert.equal(pageLimit("20"), 20);
+    assert.equal(pageLimit("5000"), 200);
+  });
+
+  it("never goes below 1, since SQLite reads a negative LIMIT as no limit", () => {
+    assert.equal(pageLimit("-1"), 1);
+    assert.equal(pageLimit("0"), 1);
+    assert.equal(pageLimit("-Infinity"), 1);
   });
 });

@@ -39,6 +39,7 @@ const allowedIconMimes = new Set<string>([
 
 const upload = multer({
   storage: multer.memoryStorage(),
+  defParamCharset: "utf8",
   limits: { fileSize: iconMaxBytes },
   fileFilter: (_req, file, cb) => {
     if (allowedIconMimes.has(file.mimetype)) return cb(null, true);
@@ -178,6 +179,7 @@ serverRouter.post(
           iconKey: svgKey,
           iconUrl: updatedSvg.icon_url,
         });
+        broadcastServerUiUpdate("icon");
         return;
       }
 
