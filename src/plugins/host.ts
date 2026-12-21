@@ -182,6 +182,7 @@ export async function startPlugins({
       /* Dropped, not fatal: refusing to start hands anybody who can write to
          that folder a way to take the server down. Subscriptions go too. */
       bus.remove(manifest.id);
+      messageBus?.remove(manifest.id);
       const message = err instanceof Error ? (err.stack ?? err.message) : String(err);
       logger.error(`plugin ${manifest.id} failed to start and was skipped: ${message}`);
     }
