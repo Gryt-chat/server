@@ -1,7 +1,6 @@
 import type { Server } from "socket.io";
 
 import { getConversation, listConversationMemberIds } from "../../db";
-import type { SFUClient } from "../../sfu/client";
 import type { Clients } from "../../types";
 import { recipientClientIds } from "./recipients";
 
@@ -9,7 +8,6 @@ import { recipientClientIds } from "./recipients";
 export async function readersByConversation(
   conversationIds: Iterable<string>,
   clientsInfo: Clients,
-  sfuClient: SFUClient | null,
 ): Promise<Map<string, string[]>> {
   const readers = new Map<string, string[]>();
   for (const id of new Set(conversationIds)) {
@@ -17,7 +15,7 @@ export async function readersByConversation(
     const access = dm
       ? { allowed: true as const, kind: "dm" as const, memberIds: await listConversationMemberIds(id), group: dm.kind === "group" }
       : { allowed: true as const, kind: "channel" as const };
-    readers.set(id, await recipientClientIds(id, access, clientsInfo, sfuClient));
+    readers.set(id, await recipientClientIds(id, access, clientsInfo));
   }
   return readers;
 }

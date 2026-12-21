@@ -1374,7 +1374,7 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
           // measured from upload, so it protects exactly these files.
           const files = await deleteFilesNow(orphanedAttachmentIds);
 
-          emitUserPurge(io, targetId, await readersByConversation(deletedMessages.map((d) => d.conversation_id), clientsInfo, sfuClient));
+          emitUserPurge(io, targetId, await readersByConversation(deletedMessages.map((d) => d.conversation_id), clientsInfo));
           // No per-message broadcast for their reactions: the client holds
           // those messages and strips the id from the purge event itself.
           consola.info(

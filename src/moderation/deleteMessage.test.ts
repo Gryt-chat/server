@@ -25,7 +25,6 @@ const clientsInfo: Clients = {};
 const base = {
   io,
   clientsInfo,
-  sfuClient: null,
   access: { allowed: true, kind: "channel" } as const,
 };
 
