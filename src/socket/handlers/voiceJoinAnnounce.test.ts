@@ -178,4 +178,11 @@ describe("joining a call says so", () => {
 
     assert.deepEqual(callMembersIn(pairId).at(-1), [bob.serverUserId]);
   });
+
+  it("lets somebody leave after the join limit has run out", async () => {
+    for (let i = 0; i < 20; i++) await bob.handlers["voice:channel:joined"](true);
+    await bob.handlers["voice:channel:joined"](false);
+
+    assert.equal(clientsInfo[bob.clientId].hasJoinedChannel, false, "a leave was refused as too fast");
+  });
 });

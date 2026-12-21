@@ -494,8 +494,9 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
       const ip = getClientIp();
       const userId = clientsInfo[clientId]?.serverUserId;
       consola.info(`[Voice:channel:joined] client=${clientId} user=${userId} hasJoined=${hasJoined}`);
-      const rl = checkRateLimit("voice:channel:joined", userId, ip, RL_JOINED_CHANNEL);
-      if (!rl.allowed) {
+      // Leaving is never limited: a refused leave left a ghost seat behind.
+      const rl = hasJoined ? checkRateLimit("voice:channel:joined", userId, ip, RL_JOINED_CHANNEL) : null;
+      if (rl && !rl.allowed) {
         socket.emit("voice:room:error", { error: "rate_limited", retryAfterMs: rl.retryAfterMs, message: `Too fast. Wait ${Math.ceil((rl.retryAfterMs || 0) / 1000)}s.` });
         return;
       }
