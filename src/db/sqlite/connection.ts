@@ -433,6 +433,9 @@ function createSchema(d: DatabaseSync): void {
       kind TEXT NOT NULL DEFAULT 'dm',
       name TEXT,
       icon_file_id TEXT,
+      theme TEXT,
+      theme_changed_by TEXT,
+      theme_changed_at TEXT,
       created_by_server_user_id TEXT,
       created_at TEXT NOT NULL,
       last_message_at TEXT
@@ -1013,6 +1016,15 @@ function runMigrations(d: DatabaseSync): void {
   // the generated icon follows a rename rather than being stored.
   if (!hasColumn(d, "conversations", "icon_file_id")) {
     d.exec("ALTER TABLE conversations ADD COLUMN icon_file_id TEXT");
+  }
+
+  // JSON checked by utils/dmTheme. Null is the default look.
+  if (!hasColumn(d, "conversations", "theme")) {
+    d.exec("ALTER TABLE conversations ADD COLUMN theme TEXT");
+  }
+  if (!hasColumn(d, "conversations", "theme_changed_by")) {
+    d.exec("ALTER TABLE conversations ADD COLUMN theme_changed_by TEXT");
+    d.exec("ALTER TABLE conversations ADD COLUMN theme_changed_at TEXT");
   }
 
   // The member card banner, an upload like `avatar_file_id`.

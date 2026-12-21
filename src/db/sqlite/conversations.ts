@@ -41,6 +41,9 @@ function rowToConversation(r: Record<string, unknown>): ConversationRecord {
     // cannot start showing one.
     name: kind === "group" ? ((r.name as string) ?? null) : null,
     icon_file_id: kind === "group" ? ((r.icon_file_id as string) ?? null) : null,
+    theme: (r.theme as string) ?? null,
+    theme_changed_by: (r.theme_changed_by as string) ?? null,
+    theme_changed_at: fromIsoNullable((r.theme_changed_at as string | null) ?? null),
     created_by_server_user_id: (r.created_by_server_user_id as string) ?? null,
     created_at: fromIso(r.created_at as string),
     last_message_at: fromIsoNullable(r.last_message_at as string | null),
@@ -181,6 +184,13 @@ export async function setConversationIcon(
   db.prepare(
     `UPDATE conversations SET icon_file_id = ? WHERE conversation_id = ? AND kind = 'group'`,
   ).run(fileId, conversationId);
+}
+
+/** Callers check the JSON first; see utils/dmTheme. */
+export async function setConversationTheme(conversationId: string, theme: string | null, changedBy: string, changedAt: Date): Promise<void> {
+  getSqliteDb()
+    .prepare(`UPDATE conversations SET theme = ?, theme_changed_by = ?, theme_changed_at = ? WHERE conversation_id = ?`)
+    .run(theme, changedBy, changedAt.toISOString(), conversationId);
 }
 
 /** For the media sweep, which would otherwise delete a group's picture. */
