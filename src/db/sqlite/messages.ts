@@ -496,6 +496,7 @@ export interface MessageSearchParams {
   query: string;
   conversationIds: readonly string[];
   senderServerId?: string;
+  excludeSenderServerIds?: readonly string[];
   before?: Date;
   after?: Date;
   has?: SearchHas;
@@ -542,6 +543,10 @@ function searchSql(p: MessageSearchParams): { from: string; where: string; args:
   where.push(`m.conversation_id IN (SELECT value FROM json_each(?))`, `m.mls_seq IS NULL`);
   args.push(JSON.stringify(p.conversationIds));
   if (p.senderServerId) { where.push(`m.sender_server_id = ?`); args.push(p.senderServerId); }
+  if (p.excludeSenderServerIds?.length) {
+    where.push(`m.sender_server_id NOT IN (SELECT value FROM json_each(?))`);
+    args.push(JSON.stringify(p.excludeSenderServerIds));
+  }
   if (p.after) { where.push(`m.created_at > ?`); args.push(toIso(p.after)); }
   return { from, where: where.join(" AND "), args, select };
 }

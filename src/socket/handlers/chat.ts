@@ -1069,9 +1069,8 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
 
-        const { items: hits, total } = await searchMessages({ kind, query, conversationIds, senderServerId, before, after, has, limit });
-        const hidden = await blockedServerIdsFor(userId);
-        const items = hidden.size === 0 ? hits : hits.filter((h) => !hidden.has(h.sender_server_id));
+        const excludeSenderServerIds = [...await blockedServerIdsFor(userId)];
+        const { items, total } = await searchMessages({ kind, query, conversationIds, senderServerId, excludeSenderServerIds, before, after, has, limit });
         const nickname = nicknameLookup();
         socket.emit("chat:search:results", {
           requestId,
@@ -1079,7 +1078,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           kind,
           items: await Promise.all(items.map(async (h) => ({ ...h, snippet: await mentionsAsText(h.snippet, nickname), created_at: h.created_at.toISOString() }))),
           total,
-          hasMore: hits.length >= Math.min(Math.max(Math.floor(limit), 1), 50),
+          hasMore: items.length >= Math.min(Math.max(Math.floor(limit), 1), 50),
         });
       } catch (err) {
         consola.error("[chat:search]", err);
