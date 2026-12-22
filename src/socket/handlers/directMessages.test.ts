@@ -1087,6 +1087,19 @@ describe("a conversation's theme", () => {
     assert.equal(lines(bob).at(-1), `[@Alice](mention:${alice.serverUserId}) removed the theme`);
   });
 
+  it("is in the history the next person to open the DM gets", async () => {
+    const pairId = await openDm(alice, bob);
+    const history = async () => {
+      clearAll();
+      await bob.handlers["chat:fetch"]({ conversationId: pairId });
+      return (bob.received("chat:history").at(-1) as { items: { text: string }[] }).items.map((m) => m.text);
+    };
+    await alice.handlers["chat:send"]({ accessToken: alice.accessToken, conversationId: pairId, text: "hi" });
+    const before = await history();
+    await alice.handlers["dm:theme:set"]({ accessToken: alice.accessToken, conversationId: pairId, theme: ocean });
+    assert.deepEqual(await history(), [...before, `[@Alice](mention:${alice.serverUserId}) changed the theme`]);
+  });
+
   it("refuses a bad shape, an outsider, and a peer who isn't taking messages", async () => {
     const pairId = await openDm(alice, bob);
     clearAll();

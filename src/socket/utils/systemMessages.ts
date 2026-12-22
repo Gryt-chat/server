@@ -3,6 +3,7 @@ import type { Server } from "socket.io";
 
 import { getServerConfig, insertMessage, listServerChannels } from "../../db";
 import type { Clients } from "../../types";
+import { appendCachedMessage } from "./messageCache";
 import { recipientClientIds } from "./recipients";
 
 export const SYSTEM_SENDER_ID = "system";
@@ -55,6 +56,7 @@ export async function postSystemMessage(
       attachments: null,
       reactions: null,
     });
+    appendCachedMessage(channelId, msg);
 
     const enriched = {
       ...msg,
@@ -92,6 +94,7 @@ export async function postConversationSystemMessage(
       attachments: null,
       reactions: null,
     });
+    appendCachedMessage(conversationId, msg);
     const enriched = { ...msg, sender_nickname: "System", sender_avatar_file_id: undefined };
     const recipients = await recipientClientIds(conversationId, { allowed: true, kind: "dm", memberIds, group: true }, clientsInfo);
     for (const cid of recipients) {
