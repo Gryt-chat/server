@@ -40,6 +40,10 @@ export const emojisRouter = express.Router();
 
 registerExternalEmojiRoute(emojisRouter);
 registerStagingRoutes(emojisRouter);
+// Only the import dialog uses these, and each one makes the server fetch from another site.
+emojisRouter.use(["/bttv", "/emojigg"], requireBearerToken, (req: Request, res: Response, next: NextFunction): void => {
+  ensurePermission(req, res, "manage_emojis").then((ok) => { if (ok) next(); }, next);
+});
 registerBttvRoutes(emojisRouter);
 registerEmojiGgRoutes(emojisRouter);
 
