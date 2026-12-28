@@ -27,6 +27,8 @@ import { requireAuth, requirePermission } from "../middleware/auth";
 import { fileReadVerdict } from "../../services/fileAccess";
 import { CONTACT_REFUSALS, mayMessage, peerOf } from "../utils/contactGate";
 import { readDmTheme, storedDmTheme, type DmTheme } from "../../utils/dmTheme";
+import { broadcastMemberList, syncAllClients } from "../utils/clients";
+import { removeMemberFromVoice } from "../utils/voiceLeave";
 import { formatAddedMessage, formatThemeMessage, postConversationSystemMessage } from "../utils/systemMessages";
 import type { EventHandlerMap, HandlerContext } from "./types";
 
@@ -147,7 +149,7 @@ export async function broadcastConversation(
 }
 
 export function registerDirectMessageHandlers(ctx: HandlerContext): EventHandlerMap {
-  const { io, socket, clientId, clientsInfo, getClientIp } = ctx;
+  const { io, socket, clientId, serverId, clientsInfo, getClientIp } = ctx;
 
   /** Everybody currently connected as this member — desktop and phone both. */
   function socketIdsFor(serverUserId: string): string[] {
@@ -416,6 +418,10 @@ export function registerDirectMessageHandlers(ctx: HandlerContext): EventHandler
         }
 
         await leaveConversation(payload.conversationId, self);
+        if (await removeMemberFromVoice(ctx, self, payload.conversationId)) {
+          syncAllClients(io, clientsInfo);
+          broadcastMemberList(io, clientsInfo, serverId);
+        }
 
         // The last person out takes the room with them, or it sits in the table
         // holding messages nobody can reach.

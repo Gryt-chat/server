@@ -56,7 +56,7 @@ import {
 import { deleteFilesNow } from "../../jobs/mediaSweep";
 import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
 import { evictUser, resolveGrytUserId } from "../../moderation/evict";
-import { announceMute, pushSfuAudioState } from "../../moderation/timeout";
+import { announceMute, pushCarriedAudioState, pushSfuAudioState } from "../../moderation/timeout";
 import { getVersionStatus } from "../../versionCheck";
 import { collectDiagnostics } from "../../diagnostics";
 import { emitUserPurge, readersByConversation } from "../utils/conversationReaders";
@@ -1525,6 +1525,7 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
             pushSfuAudioState(sfuClient, serverId, ci);
           }
         }
+        await pushCarriedAudioState({ clientsInfo, sfuClient, serverId, serverUserId: targetId });
 
         insertServerAudit({ actorServerUserId: auth.tokenPayload.serverUserId, action: payload.deafened ? "server_deafen" : "server_undeafen", target: targetId }).catch((e) => consola.warn("audit log write failed", e));
         socket.emit("server:deafen:success", { targetServerUserId: targetId, deafened: payload.deafened });

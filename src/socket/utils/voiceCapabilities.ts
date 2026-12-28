@@ -6,7 +6,8 @@ import { CAP_SHARE_SCREEN, CAP_SHARE_VIDEO, CAP_SPEAK, CAP_VIDEO_CHECKED } from 
 import { effectiveModerationState, getServerConfig, getUserByServerId } from "../../db";
 import { effectiveVideoCeiling, videoCeilingCapability } from "../../settings/videoCeiling";
 import type { Clients } from "../../types";
-import { syncAllClients } from "./clients";
+import { broadcastMemberList, syncAllClients } from "./clients";
+import { removeHiddenFromVoice, type VoiceSfu } from "./voiceLeave";
 
 /** What a member's SFU token carries in one channel. The token and every later
     push come from here, so the two cannot disagree. */
@@ -30,9 +31,8 @@ export async function voiceCapabilities(
   return capabilities;
 }
 
-/** The two things this needs from the SFU client. */
-export interface CapabilitySfu {
-  getActiveUsers(): Map<string, { roomId: string; userId: string }>;
+/** What this needs from the SFU client. */
+export interface CapabilitySfu extends VoiceSfu {
   setUserCapabilities(roomId: string, userId: string, capabilities: readonly string[]): Promise<void>;
 }
 
@@ -67,10 +67,14 @@ function enqueue(work: (r: Refs) => Promise<void>): Promise<void> {
   return queue;
 }
 
-/** After anything that can change a channel permission or a role: tell the SFU
-    about every member in a call whose capabilities moved (GRYT-1426). */
+/** After anything that can change a channel permission or a role: end the calls of whoever
+    lost the channel, and tell the SFU whose capabilities moved (GRYT-1426). */
 export function pushVoiceCapabilities(): Promise<void> {
   return enqueue(async (r) => {
+    if (await removeHiddenFromVoice({ ...r, sfuClient: r.sfu })) {
+      syncAllClients(r.io, r.clientsInfo);
+      broadcastMemberList(r.io, r.clientsInfo, r.serverId);
+    }
     for (const { roomId, userId } of r.sfu.getActiveUsers().values()) {
       await pushOne(r, roomId, userId, false);
     }

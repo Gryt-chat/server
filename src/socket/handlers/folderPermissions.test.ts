@@ -81,6 +81,7 @@ const fakeSfu = {
   generateClientJoinToken: (roomId: string, userId: string) => ({ room_id: roomId, user_token: "stub", user_id: userId }),
   getActiveUsers: () => new Map(),
   untrackUserConnection: () => {},
+  disconnectUser: async () => {},
 };
 
 /** Both members' sockets in one map, since the broadcasts pick their audience

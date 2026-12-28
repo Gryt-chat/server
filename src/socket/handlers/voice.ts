@@ -25,6 +25,7 @@ import type { ChannelPermission, Permission } from "../../constants/permissions"
 import { mayInChannel } from "../../services/channelPermissions";
 import { CAP_SPEAK } from "../../sfu/clientToken";
 import { voiceCapabilities } from "../utils/voiceCapabilities";
+import { carriedVoiceChannel, removeMemberFromVoice } from "../utils/voiceLeave";
 
 const RL_REQUEST_ROOM: RateLimitRule = { limit: 10, windowMs: 60_000, scorePerAction: 1, maxScore: 8, scoreDecayMs: 5000 };
 const RL_JOINED_CHANNEL: RateLimitRule = { limit: 10, windowMs: 60_000, scorePerAction: 0.5, maxScore: 6, scoreDecayMs: 3000 };
@@ -628,69 +629,19 @@ export function registerVoiceHandlers(ctx: HandlerContext): EventHandlerMap {
         // which server:kick has always refused.
         if (!(await requireOutranks(socket, auth, targetUserId, "disconnect"))) return;
 
-        // Find the target user's socket(s)
-        const targetEntry = Object.entries(clientsInfo).find(
+        const inCall = Object.entries(clientsInfo).find(
           ([, ci]) => ci.serverUserId === targetUserId && ci.hasJoinedChannel,
         );
+        const channelId = inCall?.[1].voiceChannelId || carriedVoiceChannel(ctx, targetUserId);
 
-        if (!targetEntry) {
+        if (!channelId) {
           socket.emit("server:error", { error: "not_found", message: "User is not in a voice channel." });
           return;
         }
 
-        const [targetSocketId, targetClient] = targetEntry;
-        const targetSocket = io.sockets.sockets.get(targetSocketId);
-
-        consola.info(`[Voice:kick] actor=${auth.tokenPayload.serverUserId} target=${targetUserId} channel=${targetClient.streamID}`);
-
-        // A moderation leave is deliberate. Clear any reconnect protection before
-        // the SFU closes the peer, or a just-recovered user could ignore the kick.
-        forgetStashedVoiceState(targetUserId);
-
-        // Tell the SFU to force-close the user's WebRTC connection
-        if (sfuClient && targetClient.streamID) {
-          // The channel id, not the stream id: the SFU room is
-          // `${serverId}_${voiceChannelId}`, so the other addresses nothing.
-          const uniqueRoomId = sfuRoomId(serverId, targetClient.voiceChannelId);
-          sfuClient.disconnectUser(uniqueRoomId, targetUserId).catch((e) => {
-            consola.error("[Voice:kick] SFU disconnectUser failed:", e);
-          });
-        }
-
-        // Notify the target client
-        if (targetSocket) {
-          targetSocket.emit("voice:kicked", { reason: "Disconnected from voice by an admin." });
-          targetSocket.emit("voice:channel:joined", false);
-          targetSocket.emit("voice:stream:set", "");
-          targetSocket.emit("voice:room:leave");
-        }
-
-        // Notify other clients about the peer leaving
-        if (targetSocket) {
-          const channelId = targetClient.voiceChannelId || "";
-          const roomName = channelId ? voiceRoomName(serverId, channelId) : "";
-          if (roomName) {
-            targetSocket.leave(roomName);
-            targetSocket.to(roomName).emit("voice:peer:left", {
-              clientId: targetSocketId,
-              nickname: targetClient.nickname,
-              channelId,
-            });
-          }
-        }
-
-        // Update server state
-        targetClient.hasJoinedChannel = false;
-        targetClient.voiceChannelId = "";
-        targetClient.streamID = "";
-        targetClient.isConnectedToVoice = false;
-        targetClient.cameraEnabled = false;
-        targetClient.cameraStreamID = "";
-        targetClient.screenShareEnabled = false;
-        targetClient.screenShareVideoStreamID = "";
-        targetClient.screenShareAudioStreamID = "";
-        targetClient.screenShares = [];
-        if (sfuClient) sfuClient.untrackUserConnection(targetUserId);
+        consola.info(`[Voice:kick] actor=${auth.tokenPayload.serverUserId} target=${targetUserId} channel=${channelId}`);
+        if (inCall) io.sockets.sockets.get(inCall[0])?.emit("voice:kicked", { reason: "Disconnected from voice by an admin." });
+        await removeMemberFromVoice(ctx, targetUserId, channelId);
 
         syncAllClients(io, clientsInfo);
         broadcastMemberList(io, clientsInfo, serverId);
