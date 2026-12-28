@@ -41,6 +41,29 @@ export interface LinkPreviewData {
   status: number | null;
 }
 
+/** Past what any card shows. A title or description is cut, a link is left out. */
+const MAX_CARD_TEXT = 1000;
+const MAX_CARD_URL = 4096;
+
+function trimCard<T extends Partial<LinkPreviewData>>(card: T): T {
+  const text = (v: string | null | undefined) => (v && v.length > MAX_CARD_TEXT ? `${v.slice(0, MAX_CARD_TEXT - 1)}…` : v);
+  const link = (v: string | null | undefined) => (v && v.length > MAX_CARD_URL ? null : v);
+  return {
+    ...card,
+    title: text(card.title),
+    description: text(card.description),
+    imageAlt: text(card.imageAlt),
+    siteName: text(card.siteName),
+    type: text(card.type),
+    themeColor: link(card.themeColor),
+    author: text(card.author),
+    publishedAt: text(card.publishedAt),
+    image: link(card.image),
+    favicon: link(card.favicon),
+    oembedUrl: link(card.oembedUrl),
+  };
+}
+
 const FRESH_MS = 60 * 60 * 1000;
 /** Past fresh, an entry is only an answer for when the refresh fails. */
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -217,7 +240,7 @@ export async function fetchPreview(
     try {
       const resolved = await resolveWithin(resolver, new URL(url), deps.fetchPage, deps.resolverTimeoutMs);
       if (resolved) {
-        const card = { ...empty, ...resolved, url, status: 200 };
+        const card = trimCard({ ...empty, ...resolved, url, status: 200 });
         // A resolver builds its own image URL, so there is never an
         // `og:image:width` to take the size from.
         return { ...card, ...(await measureIfUnsized(card)) };
@@ -255,7 +278,7 @@ export async function fetchPreview(
     clearTimeout(timeout);
   }
 
-  const meta = parsePageMetadata(page.html, page.finalUrl);
+  const meta = trimCard(parsePageMetadata(page.html, page.finalUrl));
   // Outside the page budget: the image fetch carries its own timeout.
   const measured = await measureIfUnsized(meta);
 
