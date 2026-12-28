@@ -297,6 +297,24 @@ describe("chat:send in a one-to-one", () => {
     assert.equal(await send(alice, pair), "sent");
   });
 
+  it("applies to editing an old message too", async () => {
+    assert.equal(await send(alice, pair), "sent");
+    const { message_id: messageId } = alice.received("chat:new").at(-1)?.payload as { message_id: string };
+    const edit = async (text: string) => {
+      alice.clear();
+      bob.clear();
+      await alice.handlers["chat:edit"]({ conversationId: pair, messageId, text, accessToken: alice.accessToken });
+      return lastError(alice, "chat:error")?.error;
+    };
+
+    assert.equal(await edit("fixed a typo"), undefined);
+    assert.equal(bob.received("chat:edited").length, 1);
+
+    await choose(bob, "nobody", "nobody");
+    assert.equal(await edit("something new"), "contact_refused");
+    assert.equal(bob.received("chat:edited").length, 0);
+  });
+
   it("friends lets through somebody they've written to, and nobody else", async () => {
     // Bob wrote to Alice above. Carol's conversation with him was opened before he
     // changed the setting, and he never answered it.

@@ -42,6 +42,7 @@ import {
   purgeUserContent,
   setUserModerationState,
   listBots,
+  getBotById,
   getBotByRegistrationId,
   decideBot,
   createBotRegistration,
@@ -1022,6 +1023,12 @@ export function registerAdminHandlers(ctx: HandlerContext): EventHandlerMap {
             error: "forbidden",
             message: "Cannot give a bot your own rank or above.",
           });
+          return;
+        }
+
+        const bot = await getBotById(payload.botId.trim());
+        if (bot && bot.rank >= auth.rank) {
+          socket.emit("server:error", { error: "forbidden", message: "Cannot change a bot at or above your own rank." });
           return;
         }
 

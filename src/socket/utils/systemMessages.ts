@@ -118,7 +118,7 @@ export function formatAddedMessage(
 
 /** A theme change, credited to whoever made it. The picker sends one change per visit, not per tap. */
 export function formatThemeMessage(by: { nickname: string; serverUserId: string }, removed: boolean): string {
-  return `[@${by.nickname}](mention:${by.serverUserId}) ${removed ? "removed the theme" : "changed the theme"}`;
+  return `[@${label(by.nickname)}](mention:${by.serverUserId}) ${removed ? "removed the theme" : "changed the theme"}`;
 }
 
 export function formatJoinMessage(nickname: string, serverUserId: string): string {

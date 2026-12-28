@@ -367,6 +367,27 @@ describe("moving channels in and out of the folder", () => {
     assert.equal(open?.parent_item_id, null, "a refused reorder should move nothing");
   });
 
+  it("reads ids and kinds the way they are stored before checking the move", async () => {
+    const before = (await listServerSidebarItems()).find((i) => i.item_id === "sb-staff-chat");
+    assert.equal(before?.parent_item_id, FOLDER);
+    await asAdmin("server:sidebar:item:upsert", { itemId: "sb-fold-open", kind: "folder", label: "Open", position: 90 });
+
+    const row = { itemId: "sb-staff-chat", kind: "channel", channelId: STAFF_TEXT, parentItemId: "sb-fold-open" };
+    const attempts: [string, Record<string, unknown>][] = [
+      ["server:sidebar:item:upsert", { ...row, channelId: ` ${STAFF_TEXT} ` }],
+      ["server:sidebar:item:upsert", { ...row, kind: "Channel" }],
+      ["server:sidebar:item:upsert", { ...row, parentItemId: " sb-fold-open " }],
+      ["server:sidebar:reorder", { order: [{ itemId: "sb-staff-chat", parentItemId: " sb-fold-open " }] }],
+    ];
+    for (const [event, payload] of attempts) {
+      const h = harness(arranger);
+      await registerAdminChannelHandlers(h.ctx)[event]({ accessToken: arranger.accessToken, ...payload });
+      const now = (await listServerSidebarItems()).find((i) => i.item_id === "sb-staff-chat");
+      assert.equal(now?.parent_item_id, FOLDER, `${event} moved the channel: ${JSON.stringify(payload)}`);
+    }
+    await asAdmin("server:sidebar:item:delete", { itemId: "sb-fold-open" });
+  });
+
   it("lets somebody with only manage_sidebar reorder inside the folder", async () => {
     const h = harness(arranger);
     await registerAdminChannelHandlers(h.ctx)["server:sidebar:reorder"]({

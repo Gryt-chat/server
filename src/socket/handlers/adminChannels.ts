@@ -155,6 +155,11 @@ function movesChangeAccess(
   });
 }
 
+/** An id as the sidebar table stores it, so what is checked is what gets written. */
+function sidebarId(raw: string | null | undefined): string | null {
+  return raw == null ? null : String(raw).trim().slice(0, 64) || null;
+}
+
 /** A scope as the settings dialogs draw it: null is Everyone, a template shows
     its name, and anything else is Custom. */
 async function describeScope(scopeId: string | null) {
@@ -806,18 +811,22 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         const auth = await requireAuth(socket, payload, { permission: "manage_sidebar" });
         if (!auth) return;
 
+        const kind = (["separator", "spacer", "folder"] as const).find((k) => k === payload.kind.toLowerCase()) ?? "channel";
+        const channelId = sidebarId(payload.channelId);
+        const parentItemId = sidebarId(payload.parentItemId);
+
         const now = await resolvedScopesNow();
-        if (payload.kind === "channel" && payload.channelId) {
-          const moves = [{ channelId: payload.channelId, parentItemId: payload.parentItemId ?? null }];
+        if (kind === "channel" && channelId) {
+          const moves = [{ channelId, parentItemId }];
           if (movesChangeAccess(now, moves) && !requirePermission(socket, auth, "manage_channels")) return;
         }
 
         const before = now.scopes;
-        await upsertServerSidebarItem({ itemId: payload.itemId, kind: payload.kind, position: payload.position, channelId: payload.channelId ?? null, spacerHeight: payload.spacerHeight ?? null, label: payload.label ?? null, parentItemId: payload.parentItemId ?? null });
+        await upsertServerSidebarItem({ itemId: payload.itemId, kind, position: payload.position, channelId, spacerHeight: payload.spacerHeight ?? null, label: payload.label ?? null, parentItemId });
 
         resetChannelPermissionCache();
         if (scopesDiffer(before, (await resolvedScopesNow()).scopes)) await refreshChannelAccess(ctx);
-        insertServerAudit({ actorServerUserId: auth.tokenPayload.serverUserId, action: "sidebar_item_upsert", target: payload.itemId, meta: { kind: payload.kind } }).catch((e) => consola.warn("audit log write failed", e));
+        insertServerAudit({ actorServerUserId: auth.tokenPayload.serverUserId, action: "sidebar_item_upsert", target: payload.itemId, meta: { kind } }).catch((e) => consola.warn("audit log write failed", e));
         broadcastDetails(ctx);
       } catch (e) {
         consola.error("server:sidebar:item:upsert failed", e);
@@ -873,7 +882,7 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
           const it = byId.get(String(rawId || "").trim());
           if (!it) return [];
           const parentItemId = isObject && "parentItemId" in entry
-            ? entry.parentItemId ?? null
+            ? sidebarId(entry.parentItemId)
             : it.parent_item_id;
           return [{ it, parentItemId }];
         });
