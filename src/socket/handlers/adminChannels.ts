@@ -8,6 +8,7 @@ import type { ChannelNotificationLevel, ForumTag } from "../../db/interfaces";
 import { syncAllClients, broadcastMemberList, invalidateBroadcastDedupe } from "../utils/clients";
 import { sendServerDetails } from "../utils/server";
 import { pushVoiceCapabilities } from "../utils/voiceCapabilities";
+import { removeHiddenFromVoice } from "../utils/voiceLeave";
 import {
   channelNotificationLevel,
   listServerChannels,
@@ -37,7 +38,6 @@ import { CHANNEL_PERMISSIONS } from "../../constants/permissions";
 import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
 import {
   keepsEmptyFolders,
-  mayViewChannel,
   resetChannelPermissionCache,
   visibleChannelIds,
   visibleSidebarItems,
@@ -61,57 +61,13 @@ function emitRateLimited(ctx: HandlerContext, rl: { retryAfterMs?: number }) {
   });
 }
 
-/** Without this the gate only decides who may arrive, and they keep hearing the
-    room. Not shared with the delete path, which forgets the stashed state. */
-async function evictNewlyHidden(ctx: HandlerContext, channelId: string): Promise<void> {
-  const { io, clientsInfo, serverId } = ctx;
-  const roomName = voiceRoomName(serverId, channelId);
-  let evicted = false;
-
-  for (const [sid, s] of io.sockets.sockets) {
-    const ci = clientsInfo[sid];
-    if (!ci?.grytUserId || ci.voiceChannelId !== channelId) continue;
-    if (await mayViewChannel(channelId, ci.serverUserId, ci.grytUserId)) continue;
-
-    try {
-      s.leave(roomName);
-      s.emit("voice:channel:joined", false);
-      s.emit("voice:stream:set", "");
-      s.emit("voice:room:leave");
-    } catch { /* the socket went away */ }
-    ci.hasJoinedChannel = false;
-    ci.voiceChannelId = "";
-    ci.streamID = "";
-    ci.isConnectedToVoice = false;
-    if (ctx.sfuClient && ci.serverUserId) {
-      try { ctx.sfuClient.untrackUserConnection(ci.serverUserId); } catch { /* ignore */ }
-    }
-    evicted = true;
-  }
-
-  if (evicted) {
-    syncAllClients(io, clientsInfo);
-    broadcastMemberList(io, clientsInfo, serverId);
-  }
-}
-
-/** The same eviction across every channel: one template save can hide four of
-    them from three roles. */
-async function evictNewlyHiddenEverywhere(ctx: HandlerContext): Promise<void> {
-  const channels = await listServerChannels().catch(() => []);
-  for (const channel of channels) {
-    if (channel.type !== "voice") continue;
-    await evictNewlyHidden(ctx, channel.channel_id);
-  }
-}
-
 /** After a write that can change which scope decides a channel. Cache first,
     then evict, then tell everybody, as in `server:channels:scope:set`. */
 async function refreshChannelAccess(ctx: HandlerContext): Promise<void> {
   const { io, clientsInfo, serverId } = ctx;
   resetChannelPermissionCache();
   invalidateBroadcastDedupe(io);
-  await evictNewlyHiddenEverywhere(ctx);
+  await removeHiddenFromVoice(ctx);
   syncAllClients(io, clientsInfo);
   broadcastMemberList(io, clientsInfo, serverId);
 }
@@ -153,6 +109,11 @@ function movesChangeAccess(
     if (now?.folderId === parentItemId) return false;
     return (folderScopes.get(parentItemId) ?? null) !== (now?.scopeId ?? null);
   });
+}
+
+/** An id as the sidebar table stores it, so what is checked is what gets written. */
+function sidebarId(raw: string | null | undefined): string | null {
+  return raw == null ? null : String(raw).trim().slice(0, 64) || null;
 }
 
 /** A scope as the settings dialogs draw it: null is Everyone, a template shows
@@ -507,7 +468,7 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         // then evict, then tell everybody.
         resetChannelPermissionCache();
         invalidateBroadcastDedupe(io);
-        await evictNewlyHiddenEverywhere(ctx);
+        await removeHiddenFromVoice(ctx);
         syncAllClients(io, clientsInfo);
         broadcastMemberList(io, clientsInfo, serverId);
         insertServerAudit({ actorServerUserId: auth.tokenPayload.serverUserId, action: "permission_template_save", target: scopeId, meta: { name: payload.name, rules: (payload.rules ?? []).length } }).catch((e) => consola.warn("audit log write failed", e));
@@ -606,7 +567,7 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         // names a channel that was just hidden.
         resetChannelPermissionCache();
         invalidateBroadcastDedupe(io);
-        await evictNewlyHidden(ctx, channelId);
+        await removeHiddenFromVoice(ctx);
         syncAllClients(io, clientsInfo);
         broadcastMemberList(io, clientsInfo, serverId);
         insertServerAudit({ actorServerUserId: auth.tokenPayload.serverUserId, action: "channel_scope_set", target: channelId, meta: { templateId: payload.templateId ?? null, custom: Boolean(payload.custom) } }).catch((e) => consola.warn("audit log write failed", e));
@@ -806,18 +767,22 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
         const auth = await requireAuth(socket, payload, { permission: "manage_sidebar" });
         if (!auth) return;
 
+        const kind = (["separator", "spacer", "folder"] as const).find((k) => k === payload.kind.toLowerCase()) ?? "channel";
+        const channelId = sidebarId(payload.channelId);
+        const parentItemId = sidebarId(payload.parentItemId);
+
         const now = await resolvedScopesNow();
-        if (payload.kind === "channel" && payload.channelId) {
-          const moves = [{ channelId: payload.channelId, parentItemId: payload.parentItemId ?? null }];
+        if (kind === "channel" && channelId) {
+          const moves = [{ channelId, parentItemId }];
           if (movesChangeAccess(now, moves) && !requirePermission(socket, auth, "manage_channels")) return;
         }
 
         const before = now.scopes;
-        await upsertServerSidebarItem({ itemId: payload.itemId, kind: payload.kind, position: payload.position, channelId: payload.channelId ?? null, spacerHeight: payload.spacerHeight ?? null, label: payload.label ?? null, parentItemId: payload.parentItemId ?? null });
+        await upsertServerSidebarItem({ itemId: payload.itemId, kind, position: payload.position, channelId, spacerHeight: payload.spacerHeight ?? null, label: payload.label ?? null, parentItemId });
 
         resetChannelPermissionCache();
         if (scopesDiffer(before, (await resolvedScopesNow()).scopes)) await refreshChannelAccess(ctx);
-        insertServerAudit({ actorServerUserId: auth.tokenPayload.serverUserId, action: "sidebar_item_upsert", target: payload.itemId, meta: { kind: payload.kind } }).catch((e) => consola.warn("audit log write failed", e));
+        insertServerAudit({ actorServerUserId: auth.tokenPayload.serverUserId, action: "sidebar_item_upsert", target: payload.itemId, meta: { kind } }).catch((e) => consola.warn("audit log write failed", e));
         broadcastDetails(ctx);
       } catch (e) {
         consola.error("server:sidebar:item:upsert failed", e);
@@ -873,7 +838,7 @@ export function registerAdminChannelHandlers(ctx: HandlerContext): EventHandlerM
           const it = byId.get(String(rawId || "").trim());
           if (!it) return [];
           const parentItemId = isObject && "parentItemId" in entry
-            ? entry.parentItemId ?? null
+            ? sidebarId(entry.parentItemId)
             : it.parent_item_id;
           return [{ it, parentItemId }];
         });

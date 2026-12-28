@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { createBotRegistration, getBotByRegistrationId } from "../../db/sqlite/bots";
+import { createBotRegistration, decideBot, getBotById, getBotByRegistrationId, recordBotKnock } from "../../db/sqlite/bots";
 import { initSqlite } from "../../db/sqlite/connection";
+import { createRoleDefinition } from "../../db/sqlite/roleDefinitions";
 import { createServerConfigIfNotExists, setServerRole } from "../../db/sqlite/servers";
 import { upsertUser } from "../../db/sqlite/users";
 import type { Clients } from "../../types";
@@ -55,5 +56,21 @@ describe("server:bots:update", () => {
     const errors = emitted.slice(before).filter((e) => e.event === "server:error").map((e) => (e.payload as { error: string }).error);
     assert.deepEqual(errors, ["invalid_payload"]);
     assert.equal((await getBotByRegistrationId(bot.registration_id))?.rank, 5);
+  });
+});
+
+describe("server:bots:decide", () => {
+  it("leaves a bot at or above the decider's rank alone", async () => {
+    await createRoleDefinition("bot-keeper", { name: "Bot keeper", rank: 20, permissions: ["manage_bots", "read_messages"] });
+    const keeper = await upsertUser("account-keeper", "Keeper");
+    await setServerRole(keeper.server_user_id, "bot-keeper");
+    const keeperToken = generateAccessToken({ grytUserId: "account-keeper", serverUserId: keeper.server_user_id, nickname: "Keeper", serverHost: HOST, tokenVersion: 0 });
+
+    for (const [botId, rank, status] of [["bot:above", 50, "approved"], ["bot:below", 5, "denied"]] as const) {
+      await recordBotKnock({ botId, nickname: "Helper", description: null, requestedPermissions: ["read_messages"] });
+      await decideBot(botId, "approved", "user-x", ["read_messages"], rank);
+      await handlers["server:bots:decide"]({ accessToken: keeperToken, botId, decision: "denied" });
+      assert.equal((await getBotById(botId))?.status, status);
+    }
   });
 });

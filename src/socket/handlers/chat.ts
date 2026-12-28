@@ -194,7 +194,7 @@ async function enrichMessages(messages: MessageRecord[], viewer?: string): Promi
     updating; one from before kinds shows `text`, which is why that isn't marked a fallback. */
 type Kinded = MessageRecord & { kind?: "poll" };
 
-function pollForViewer(m: MessageRecord, viewer?: string): Kinded {
+export function pollForViewer(m: MessageRecord, viewer?: string): Kinded {
   if (!isStoredPoll(m.poll)) return m;
   const out: Kinded = { ...m, kind: "poll", poll: publicPoll(m.poll, viewer) };
   delete out.text_fallback;
@@ -364,6 +364,23 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
      is in its parent channel, and a DM has no scope and gets the server's. */
   function mayHere(auth: AuthResult, conversationId: string, permission: ChannelPermission): Promise<boolean> {
     return mayInChannel(conversationId, auth.tokenPayload.serverUserId, permission, auth.tokenPayload.grytUserId);
+  }
+
+  /* Why nothing new may be written in this DM, or null. Asked on every send and edit, so a
+     stricter setting closes a conversation already open. A group is gated when somebody is added. */
+  async function dmRefusal(auth: AuthResult, access: AllowedConversationAccess, cfg: Awaited<ReturnType<typeof getServerConfig>>) {
+    if (access.kind !== "dm") return null;
+    // Switching DMs off hides nothing that is there, so turning it back on has nothing to undo.
+    if (cfg?.allow_dms === false) return { error: "dms_disabled", message: "Direct messages are turned off on this server" };
+    if (!auth.permissions.has("send_direct_messages")) {
+      return {
+        error: "forbidden",
+        message: "You do not have permission to send direct messages here.",
+        permission: "send_direct_messages",
+      };
+    }
+    const peer = access.group ? null : peerOf(access.memberIds, auth.tokenPayload.serverUserId);
+    return peer && !(await mayMessage(auth.tokenPayload.serverUserId, peer)) ? CONTACT_REFUSALS.messages : null;
   }
 
   /* What the sender may ping here. A DM has no channel to reach everybody in,
@@ -619,13 +636,6 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
 
         const cfg = await getServerConfig().catch(() => null);
 
-        // Switching DMs off stops new ones without hiding what is there, so
-        // turning it back on has nothing to undo.
-        if (access.kind === "dm" && cfg && cfg.allow_dms === false) {
-          refuse({ error: "dms_disabled", message: "Direct messages are turned off on this server" });
-          return;
-        }
-
         /* A channel has no fixed set of keys to seal to, so anybody admitted
            later would find every message unreadable. */
         if (sealed && access.kind !== "dm") {
@@ -636,20 +646,9 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
 
-        if (access.kind === "dm" && !auth.permissions.has("send_direct_messages")) {
-          refuse({
-            error: "forbidden",
-            message: "You do not have permission to send direct messages here.",
-            permission: "send_direct_messages",
-          });
-          return;
-        }
-
-        /* Every send, so a stricter setting closes a conversation already open
-           (decision 7). A group is gated when somebody is added, not here. */
-        const peer = access.kind === "dm" && !access.group ? peerOf(access.memberIds, auth.tokenPayload.serverUserId) : null;
-        if (peer && !(await mayMessage(auth.tokenPayload.serverUserId, peer))) {
-          refuse(CONTACT_REFUSALS.messages);
+        const dmRefused = await dmRefusal(auth, access, cfg);
+        if (dmRefused) {
+          refuse(dmRefused);
           return;
         }
 
@@ -1837,9 +1836,15 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
           return;
         }
 
+        const cfg = await getServerConfig().catch(() => null);
+        const dmRefused = await dmRefusal(auth, access, cfg);
+        if (dmRefused) {
+          socket.emit("chat:error", dmRefused);
+          return;
+        }
+
         // An edit cannot add a ping the sender could not have sent, and it notifies nobody.
         let edited = canonicalizeMentions(text, await mentionRights(auth, payload.conversationId, access.kind === "dm", text)).text;
-        const cfg = await getServerConfig().catch(() => null);
         const profanityMode: ProfanityMode = cfg?.profanity_mode ?? "off";
         let profanityMatches: { startIndex: number; endIndex: number }[] | undefined;
         if (profanityMode !== "off") {
@@ -1867,7 +1872,7 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
 
         replaceCachedMessage(payload.conversationId, updated);
 
-        const connectedClients = await recipientClientIds(payload.conversationId, access);
+        const connectedClients = await deliverableClientIds(payload.conversationId, access, auth.tokenPayload.serverUserId);
 
         connectedClients.forEach((cid) => {
           io.sockets.sockets.get(cid)?.emit("chat:edited", enriched);

@@ -104,12 +104,7 @@ async function connectMember(
     },
   };
 
-  world.sockets.set(clientId, {
-    emit(event: string, payload?: unknown) {
-      emitted.push({ event, payload });
-      return true;
-    },
-  });
+  world.sockets.set(clientId, socket);
 
   world.clientsInfo[clientId] = {
     serverUserId: user.server_user_id,
@@ -824,6 +819,18 @@ describe("group conversations", () => {
       const view = (await listFor(who)).find((c) => c.conversation_id === conversationId);
       assert.equal(view?.name, "Weekend plans", `${who.serverUserId} did not get the name`);
     }
+  });
+
+  it("takes you out of its call when you leave", async () => {
+    const conversationId = await makeGroup();
+    const seat = world.clientsInfo[mallory.clientId];
+    Object.assign(seat, { hasJoinedChannel: true, voiceChannelId: conversationId, streamID: "stream-mallory" });
+
+    await mallory.handlers["dm:group:leave"]({ accessToken: mallory.accessToken, conversationId });
+
+    assert.equal(mallory.received("voice:room:leave").length, 1);
+    assert.equal(seat.hasJoinedChannel, false);
+    assert.equal(seat.voiceChannelId, "");
   });
 
   it("refuses leaving a one-to-one, which is what hiding is for", async () => {

@@ -5,7 +5,9 @@ import { effectiveModerationState, getUserByServerId } from "../db";
 import type { SFUClient } from "../sfu/client";
 import { broadcastMemberList, syncAllClients } from "../socket/utils/clients";
 import { pushVoiceCapabilitiesFor } from "../socket/utils/voiceCapabilities";
+import { carriedVoiceChannel } from "../socket/utils/voiceLeave";
 import { sfuRoomId } from "../socket/utils/voiceRooms";
+import { stashedVoiceState } from "../socket/utils/voiceStash";
 import type { Clients } from "../types";
 
 /** The room is `${serverId}_${voiceChannelId}` and the user is the server user
@@ -25,6 +27,28 @@ export function pushSfuAudioState(
       ci.isDeafened || ci.isServerDeafened,
     )
     .catch((e) => consola.error("Failed to update SFU audio state:", e));
+}
+
+/** A mute or deafen for a call whose socket is gone, read off the row. Does nothing for
+    somebody with a socket in the call. */
+export async function pushCarriedAudioState(
+  a: Pick<MuteAnnouncement, "clientsInfo" | "sfuClient" | "serverId" | "serverUserId">,
+): Promise<void> {
+  if (Object.values(a.clientsInfo).some((ci) => ci.serverUserId === a.serverUserId && ci.hasJoinedChannel)) return;
+  const channelId = carriedVoiceChannel(a, a.serverUserId);
+  const user = channelId ? await getUserByServerId(a.serverUserId) : null;
+  if (!channelId || !user) return;
+
+  const { isServerMuted, isServerDeafened } = effectiveModerationState(user);
+  const held = stashedVoiceState.get(a.serverUserId);
+  const roomId = sfuRoomId(a.serverId, channelId);
+  await a.sfuClient?.updateUserAudioState(
+    roomId,
+    a.serverUserId,
+    isServerMuted || !!held?.isMuted,
+    isServerDeafened || !!held?.isDeafened,
+  );
+  await pushVoiceCapabilitiesFor(roomId, a.serverUserId);
 }
 
 export interface MuteAnnouncement {
@@ -60,6 +84,7 @@ export function announceMute(a: MuteAnnouncement): void {
       void pushVoiceCapabilitiesFor(sfuRoomId(a.serverId, ci.voiceChannelId), a.serverUserId);
     }
   }
+  pushCarriedAudioState(a).catch((e) => consola.warn("muting a carried call failed", a.serverUserId, e));
   scheduleLift(a);
 }
 

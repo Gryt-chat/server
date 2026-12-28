@@ -3,7 +3,7 @@ import type { Server as SocketIoServer } from "socket.io";
 import { getUserByServerId, setUserInactive, revokeUserRefreshTokens } from "../db";
 import { pluginEvents } from "../plugins";
 import type { Clients } from "../types";
-import { removeFromVoice, type VoiceSfu } from "../socket/utils/voiceLeave";
+import { carriedVoiceChannel, removeFromVoice, removeMemberFromVoice, type VoiceSfu } from "../socket/utils/voiceLeave";
 
 /** Bans and refresh tokens are keyed on `gryt_user_id` while the moderation
     events speak `serverUserId`. */
@@ -71,6 +71,9 @@ export async function evictUser(params: {
     });
     s.disconnect(true);
   }
+
+  const carried = carriedVoiceChannel({ serverId, sfuClient }, targetServerUserId);
+  if (carried) await removeMemberFromVoice({ io, clientsInfo, serverId, sfuClient }, targetServerUserId, carried);
 }
 
 /**

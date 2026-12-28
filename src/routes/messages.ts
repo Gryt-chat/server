@@ -2,6 +2,7 @@ import express from "express";
 import type { Request, Response, NextFunction } from "express";
 import { listMessages } from "../db";
 import { requireBearerToken } from "../middleware/requireBearerToken";
+import { pollForViewer } from "../socket/handlers/chat";
 import { DENIAL_RESPONSES, resolveConversationAccess } from "../socket/utils/conversationAccess";
 import { VOICE_TEXT_OFF, voiceText } from "../socket/utils/recipients";
 
@@ -36,7 +37,7 @@ messagesRouter.get(
             return undefined;
           }
           return listMessages(conversationId, limit, before).then((messages) => {
-            res.json({ items: messages });
+            res.json({ items: messages.map((m) => pollForViewer(m, req.tokenPayload?.serverUserId)) });
           });
         });
       })

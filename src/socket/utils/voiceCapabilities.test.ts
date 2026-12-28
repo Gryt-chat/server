@@ -10,17 +10,23 @@ import { createPermissionScope, replacePermissionRules, setChannelPermissionScop
 import { createRoleDefinition } from "../../db/sqlite/roleDefinitions";
 import { createServerConfigIfNotExists, setServerRole } from "../../db/sqlite/servers";
 import { setUserModerationState, upsertUser } from "../../db/sqlite/users";
-import { announceMute } from "../../moderation/timeout";
+import { evictUser } from "../../moderation/evict";
+import { announceMute, pushCarriedAudioState } from "../../moderation/timeout";
 import { resetChannelPermissionCache } from "../../services/channelPermissions";
 import type { Clients } from "../../types";
 import { generateAccessToken } from "../../utils/jwt";
 import { registerAdminChannelHandlers } from "../handlers/adminChannels";
 import type { HandlerContext } from "../handlers/types";
+import { registerVoiceHandlers } from "../handlers/voice";
+import type { SFUClient } from "../../sfu/client";
 import {
+  type CapabilitySfu,
   pushVoiceCapabilities,
   pushVoiceCapabilitiesFor,
   setVoiceCapabilityRefs,
 } from "./voiceCapabilities";
+import { carriedVoiceChannel, removeHiddenFromVoice, removeMemberFromVoice, type VoiceSfu, type VoiceWorld } from "./voiceLeave";
+import { stashedVoiceState, voiceStateOf } from "./voiceStash";
 
 /**
  * GRYT-1426. The SFU reads capabilities off the join token, so a permission
@@ -38,7 +44,11 @@ let member: { serverUserId: string; grytUserId: string };
 let owner: { serverUserId: string; grytUserId: string; accessToken: string };
 let sent: { roomId: string; userId: string; capabilities: readonly string[] }[];
 let clientsInfo: Clients;
-let active: Map<string, { roomId: string; userId: string }>;
+let active: Map<string, { roomId: string; userId: string; connectedAt: number }>;
+let audio: { roomId: string; muted: boolean; deafened: boolean }[];
+let dropped: { roomId: string; userId: string }[];
+let sfu: VoiceSfu & CapabilitySfu & Pick<SFUClient, "updateUserAudioState">;
+let world: VoiceWorld;
 
 async function deny(...permissions: string[]) {
   await replacePermissionRules(scopeId, permissions.map((permission) => ({ roleId: "member", permission, effect: "deny" })));
@@ -59,7 +69,7 @@ before(async () => {
   await setServerRole(user.server_user_id, "member");
   member = { serverUserId: user.server_user_id, grytUserId: "account-livecaps-member" };
 
-  await createRoleDefinition("livecaps-admin", { name: "Admin", rank: 90, permissions: ["manage_channels", "manage_roles"] });
+  await createRoleDefinition("livecaps-admin", { name: "Admin", rank: 90, permissions: ["manage_channels", "manage_roles", "disconnect_members"] });
   const admin = await upsertUser("account-livecaps-admin", "Admin");
   await setServerRole(admin.server_user_id, "livecaps-admin");
   owner = {
@@ -100,19 +110,26 @@ beforeEach(async () => {
       screenShareAudioStreamID: "screen-a",
     } as unknown as Clients[string],
   };
-  active = new Map([[member.serverUserId, { roomId: ROOM, userId: member.serverUserId }]]);
+  active = new Map([[member.serverUserId, { roomId: ROOM, userId: member.serverUserId, connectedAt: 0 }]]);
+  audio = [];
+  dropped = [];
+  stashedVoiceState.clear();
   const io = { to: () => ({ emit() {} }), emit() {}, sockets: { sockets: new Map() } };
-  setVoiceCapabilityRefs({
-    io: io as unknown as HandlerContext["io"],
-    clientsInfo,
-    serverId: SERVER,
-    sfu: {
-      getActiveUsers: () => active,
-      async setUserCapabilities(roomId, userId, capabilities) {
-        sent.push({ roomId, userId, capabilities });
-      },
+  sfu = {
+    getActiveUsers: () => active,
+    async setUserCapabilities(roomId, userId, capabilities) {
+      sent.push({ roomId, userId, capabilities });
     },
-  });
+    async updateUserAudioState(roomId, _userId, muted, deafened) {
+      audio.push({ roomId, muted, deafened });
+    },
+    async disconnectUser(roomId, userId) {
+      dropped.push({ roomId, userId });
+    },
+    untrackUserConnection: (userId) => void active.delete(userId),
+  };
+  world = { io: io as unknown as HandlerContext["io"], clientsInfo, serverId: SERVER, sfuClient: sfu };
+  setVoiceCapabilityRefs({ io: world.io, clientsInfo, serverId: SERVER, sfu });
 });
 
 describe("pushing voice capabilities to the SFU", () => {
@@ -246,5 +263,88 @@ describe("pushing voice capabilities to the SFU", () => {
 
     assert.equal(sent.length, 2, "the scope change should have pushed once");
     assert.ok(!sent[1].capabilities.includes("share_video"));
+  });
+});
+
+describe("a member who can no longer see the channel they talk in", () => {
+  it("is taken out of the call when a rule or role hides it", async () => {
+    await deny("read_messages");
+    await pushVoiceCapabilities();
+    assert.deepEqual(dropped, [{ roomId: ROOM, userId: member.serverUserId }]);
+    assert.equal(clientsInfo["sock-member"].hasJoinedChannel, false);
+    assert.equal(clientsInfo["sock-member"].voiceChannelId, "");
+    assert.equal(sent.length, 0, "there is no call left to send capabilities for");
+  });
+
+  it("stays while they can see it", async () => {
+    await deny("speak");
+    assert.equal(await removeHiddenFromVoice(world), false);
+    assert.deepEqual(dropped, []);
+    assert.equal(clientsInfo["sock-member"].voiceChannelId, CHANNEL);
+  });
+
+  it("leaves somebody talking from Discord alone", async () => {
+    await deny("read_messages");
+    delete clientsInfo["sock-member"];
+    active = new Map([["discord:1", { roomId: ROOM, userId: "discord:1", connectedAt: 0 }]]);
+    assert.equal(await removeHiddenFromVoice(world), false);
+    assert.deepEqual(dropped, []);
+  });
+});
+
+describe("a call the SFU carries after the socket dropped", () => {
+  beforeEach(() => {
+    stashedVoiceState.set(member.serverUserId, voiceStateOf(clientsInfo["sock-member"]));
+    delete clientsInfo["sock-member"];
+  });
+
+  it("ends when the channel is hidden from them", async () => {
+    await deny("read_messages");
+    assert.equal(await removeHiddenFromVoice(world), true);
+    assert.deepEqual(dropped, [{ roomId: ROOM, userId: member.serverUserId }]);
+    assert.equal(stashedVoiceState.has(member.serverUserId), false);
+    assert.equal(active.size, 0);
+  });
+
+  it("ends when they are taken out of it, once", async () => {
+    assert.equal(carriedVoiceChannel(world, member.serverUserId), CHANNEL);
+    assert.equal(await removeMemberFromVoice(world, member.serverUserId, CHANNEL), true);
+    assert.equal(await removeMemberFromVoice(world, member.serverUserId, CHANNEL), false);
+    assert.equal(dropped.length, 1);
+  });
+
+  it("ends on a kick", async () => {
+    await evictUser({ ...world, targetServerUserId: member.serverUserId, targetGrytUserId: member.grytUserId, action: "kick" });
+    assert.deepEqual(dropped, [{ roomId: ROOM, userId: member.serverUserId }]);
+  });
+
+  it("ends when a moderator disconnects them", async () => {
+    const answers: string[] = [];
+    const socket = {
+      id: "sock-admin",
+      handshake: { headers: { host: HOST }, address: "127.0.0.1" },
+      rooms: new Set<string>(),
+      emit(event: string) { answers.push(event); return true; },
+    };
+    clientsInfo["sock-admin"] = { serverUserId: owner.serverUserId, grytUserId: owner.grytUserId, nickname: "Admin" } as unknown as Clients[string];
+    const ctx = { ...world, socket, clientId: "sock-admin", getClientIp: () => "127.0.0.1", clientAddressIsOwn: () => true } as unknown as HandlerContext;
+    await registerVoiceHandlers(ctx)["voice:disconnect:user"]({ accessToken: owner.accessToken, targetServerUserId: member.serverUserId });
+    assert.deepEqual(dropped, [{ roomId: ROOM, userId: member.serverUserId }]);
+    assert.deepEqual(answers, ["voice:disconnect:success"]);
+  });
+
+  it("is found by the SFU's list alone after a restart", async () => {
+    stashedVoiceState.clear();
+    assert.equal(carriedVoiceChannel(world, member.serverUserId), CHANNEL);
+    assert.equal(await removeMemberFromVoice(world, member.serverUserId, "another-room"), false);
+    assert.deepEqual(dropped, []);
+  });
+
+  it("takes a mute and a deafen", async () => {
+    await setUserModerationState(member.serverUserId, { muted: true, deafened: true });
+    await pushCarriedAudioState({ clientsInfo, sfuClient: sfu as SFUClient, serverId: SERVER, serverUserId: member.serverUserId });
+    assert.deepEqual(audio, [{ roomId: ROOM, muted: true, deafened: true }]);
+    assert.ok(!sent.at(-1)!.capabilities.includes("speak"));
+    await setUserModerationState(member.serverUserId, { muted: false, deafened: false });
   });
 });
