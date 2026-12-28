@@ -13,62 +13,62 @@ function isWordCharacter(character: string | undefined): boolean {
   return character !== undefined && /\w/.test(character);
 }
 
+/** How many different people one message can notify. */
+export const MAX_MENTIONS_PER_MESSAGE = 100;
+
+/** Looks up which of `names` start at one place in a lowercased text, longest first. */
+export function nameFinder<T>(names: Iterable<readonly [string, T]>) {
+  const byName = new Map<string, T>();
+  for (const [name, value] of names) {
+    const key = name.toLowerCase();
+    if (key && !byName.has(key)) byName.set(key, value);
+  }
+  const lengths = [...new Set([...byName.keys()].map((name) => name.length))].sort((a, b) => b - a);
+
+  return function* (lower: string, at: number): Generator<{ name: string; value: T; whole: boolean }> {
+    for (const length of lengths) {
+      const name = lower.slice(at, at + length);
+      const value = byName.get(name);
+      // `whole` is false when the name is only the start of a longer word.
+      if (value !== undefined) yield { name, value, whole: !isWordCharacter(lower[at + length]) };
+    }
+  };
+}
+
 /** Deduplicated, but ordered: naming somebody three times is one mention, and
     who a message addressed first is how a reader sorts a list. */
 export function findMentions(
   text: string,
   members: MentionableMember[],
 ): string[] {
-  if (!text || members.length === 0) return [];
+  if (!text.includes("@") || members.length === 0) return [];
 
-  // Longest first, so a member whose nickname contains another's is considered
-  // before it. The client sorts the same way for the same reason.
-  const sorted = [...members].sort((a, b) => b.nickname.length - a.nickname.length);
+  const lower = text.toLowerCase();
+  const namesAt = nameFinder(members.map((m) => [m.nickname, m.serverUserId] as const));
+  const found = new Set<string>();
+  // The client gives up on a name whose first use since the last mention doesn't count, as in an email.
+  const passedOver = new Set<string>();
+  let from = 0;
 
-  const found: string[] = [];
-  const seen = new Set<string>();
-  let remaining = text;
-  let consumed = 0;
-
-  while (remaining.length > 0) {
-    let earliest = -1;
-    let matchedLength = 0;
-    let matched: MentionableMember | null = null;
-
-    for (const member of sorted) {
-      const nickname = member.nickname;
-      if (!nickname) continue;
-
-      const index = remaining.toLowerCase().indexOf(`@${nickname.toLowerCase()}`);
-      if (index === -1) continue;
-
-      // A word character before the `@` means it is part of something else —
-      // an email address, most often.
-      if (index > 0 && isWordCharacter(remaining[index - 1])) continue;
-
-      // And one after the name means the name is a prefix of a longer word.
-      const after = index + 1 + nickname.length;
-      if (after < remaining.length && isWordCharacter(remaining[after])) continue;
-
-      const earlier = earliest === -1 || index < earliest;
-      const longerAtSamePlace = index === earliest && nickname.length > matchedLength;
-      if (earlier || longerAtSamePlace) {
-        earliest = index;
-        matchedLength = nickname.length;
-        matched = member;
+  for (let at = lower.indexOf("@"); at !== -1; at = lower.indexOf("@", at)) {
+    // A word character before the `@` means it is part of something else.
+    const starts = at === from || !isWordCharacter(lower[at - 1]);
+    let end = at + 1;
+    for (const { name, value, whole } of namesAt(lower, at + 1)) {
+      if (starts && whole && !passedOver.has(name)) {
+        found.add(value);
+        end = at + 1 + name.length;
+        break;
       }
+      passedOver.add(name);
     }
-
-    if (earliest === -1 || !matched) break;
-
-    if (!seen.has(matched.serverUserId)) {
-      seen.add(matched.serverUserId);
-      found.push(matched.serverUserId);
+    if (found.size >= MAX_MENTIONS_PER_MESSAGE) break;
+    if (end > at + 1) {
+      from = end;
+      passedOver.clear();
     }
-
-    consumed = earliest + 1 + matchedLength;
-    remaining = remaining.slice(consumed);
+    at = end;
   }
 
-  return found;
+  return [...found];
 }

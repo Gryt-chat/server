@@ -5,6 +5,7 @@ import { checkRateLimit, type RateLimitRule } from "../../utils/rateLimiter";
 import { mayViewChannel } from "../../services/channelPermissions";
 import { resolveConversationAccess } from "../utils/conversationAccess";
 import { blockersOfSender } from "../../db";
+import { MAX_ID_LENGTH } from "../utils/screenShares";
 
 const RL_TYPING: RateLimitRule = { limit: 30, windowMs: 10_000, scorePerAction: 0.2, maxScore: 6, scoreDecayMs: 1500 };
 const TYPING_TIMEOUT_MS = 8_000;
@@ -15,6 +16,15 @@ const typingTimers = new Map<string, ReturnType<typeof setTimeout>>();
     clears the channel's timer, so its stop never fires. */
 function timerKey(serverUserId: string, conversationId: string, threadId?: string | null): string {
 	return `${serverUserId}:${conversationId}:${threadId ?? ""}`;
+}
+
+interface TypingPayload { conversationId: string; threadId?: string | null }
+
+/** `threadId` goes back out as sent, so it has to look like an id. */
+function isTypingPayload(payload: TypingPayload | null | undefined): payload is TypingPayload {
+	const { conversationId, threadId } = payload ?? {};
+	if (typeof conversationId !== "string" || !conversationId) return false;
+	return threadId == null || (typeof threadId === "string" && threadId.length <= MAX_ID_LENGTH);
 }
 
 export function registerTypingHandlers(ctx: HandlerContext): EventHandlerMap {
@@ -68,9 +78,9 @@ export function registerTypingHandlers(ctx: HandlerContext): EventHandlerMap {
 	return {
 		/* A thread has no gate of its own, so the audience is the channel's and
 		   the thread only says which composer the typing is in. */
-		"chat:typing": async (payload: { conversationId: string; threadId?: string | null }) => {
+		"chat:typing": async (payload: TypingPayload) => {
 			const userId = clientsInfo[clientId]?.serverUserId;
-			if (!userId || !payload?.conversationId) return;
+			if (!userId || !isTypingPayload(payload)) return;
 
 			const ip = getClientIp();
 			const rl = checkRateLimit("chat:typing", userId, ip, RL_TYPING);
@@ -111,9 +121,12 @@ export function registerTypingHandlers(ctx: HandlerContext): EventHandlerMap {
 			}
 		},
 
-		"chat:stop_typing": async (payload: { conversationId: string; threadId?: string | null }) => {
+		"chat:stop_typing": async (payload: TypingPayload) => {
 			const userId = clientsInfo[clientId]?.serverUserId;
-			if (!userId || !payload?.conversationId) return;
+			if (!userId || !isTypingPayload(payload)) return;
+
+			// A stop that is dropped here still ends: the timer from the start sends one.
+			if (!checkRateLimit("chat:stop_typing", userId, getClientIp(), RL_TYPING).allowed) return;
 
 			await broadcastStopTyping(userId, payload.conversationId, payload.threadId ?? null);
 		},
