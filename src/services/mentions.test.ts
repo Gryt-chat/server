@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { findMentions } from "./mentions";
+import { findMentions, MAX_MENTIONS_PER_MESSAGE } from "./mentions";
 
 /**
  * Where the server could disagree with the client about what a mention is: a
@@ -76,5 +76,33 @@ describe("findMentions", () => {
   it("does not loop forever on a name made of punctuation", () => {
     const members = [{ serverUserId: "u_odd", nickname: "!!" }];
     assert.deepEqual(findMentions("@!! @!!", members), ["u_odd"]);
+  });
+
+  it("takes a mention straight after another one", () => {
+    assert.deepEqual(findMentions("@Ada@Mia", MEMBERS), ["u_ada", "u_mia"]);
+  });
+
+  it("falls back to the shorter name when the longer one runs on", () => {
+    assert.deepEqual(findMentions("@Ada Lovelaces", MEMBERS), ["u_ada"]);
+  });
+
+  // The client draws no mention here either, and the two have to agree.
+  it("passes over a name first used inside another word", () => {
+    assert.deepEqual(findMentions("a@Ada @Ada", MEMBERS), []);
+    assert.deepEqual(findMentions("a@Ada @Mia @Ada", MEMBERS), ["u_mia", "u_ada"]);
+  });
+
+  it(`stops at ${MAX_MENTIONS_PER_MESSAGE} people`, () => {
+    const crowd = Array.from({ length: 150 }, (_, i) => ({ serverUserId: `u_${i}`, nickname: `n${i}` }));
+    const found = findMentions(crowd.map((m) => `@${m.nickname}`).join(" "), crowd);
+    assert.equal(found.length, MAX_MENTIONS_PER_MESSAGE);
+    assert.equal(found[0], "u_0");
+  });
+
+  it("reads a full message on a big server in one pass", () => {
+    const crowd = Array.from({ length: 5000 }, (_, i) => ({ serverUserId: `u_${i}`, nickname: `member ${i}` }));
+    const started = performance.now();
+    assert.deepEqual(findMentions("@a ".repeat(1333), [...crowd, { serverUserId: "u_a", nickname: "a" }]), ["u_a"]);
+    assert.ok(performance.now() - started < 500);
   });
 });

@@ -85,6 +85,7 @@ import {
   type AllowedConversationAccess,
 } from "../utils/conversationAccess";
 import { inCall, recipientClientIds as recipientsOf, VOICE_TEXT_OFF, voiceText, voiceWriteRefusal } from "../utils/recipients";
+import { MAX_ID_LENGTH } from "../utils/screenShares";
 import {
   appendCachedMessage,
   dropCachedMessage,
@@ -674,7 +675,9 @@ export function registerChatHandlers(ctx: HandlerContext): EventHandlerMap {
         const user = await getUserByServerId(auth.tokenPayload.serverUserId);
         if (!user) { refuse("User not found. Please rejoin."); return; }
 
-        const replyToMessageId = typeof payload.replyToMessageId === "string" ? payload.replyToMessageId : null;
+        const replyToMessageId = typeof payload.replyToMessageId === "string" && payload.replyToMessageId.length <= MAX_ID_LENGTH
+          ? payload.replyToMessageId
+          : null;
 
         const profanityMode: ProfanityMode = cfg?.profanity_mode ?? "off";
         const censorStyle: CensorStyle = cfg?.profanity_censor_style ?? "grawlix";

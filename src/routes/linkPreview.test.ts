@@ -68,6 +68,20 @@ describe("fetchPreview", () => {
     assert.equal(data.title, "The page");
   });
 
+  it("cuts long text and leaves out an address no picture has", async () => {
+    const html = `<head><title>${"t".repeat(5000)}</title><meta property="og:image" content="https://example.com/${"i".repeat(5000)}"></head>`;
+    const deps: FetchPreviewDeps = {
+      resolverFor: () => null,
+      fetchPage: async (target) => ({ res: new Response(html, { headers: { "content-type": "text/html" } }), finalUrl: target }),
+      resolverTimeoutMs: 30,
+      pageTimeoutMs: 2000,
+    };
+
+    const data = await fetchPreview(url, deps);
+    assert.equal(data.title?.length, 1000);
+    assert.equal(data.image, null);
+  });
+
   describe("a Cloudflare challenge on the resolver's JSON call", () => {
     const challenge = () =>
       new Response("<html><head><title>Just a moment...</title></head></html>", {

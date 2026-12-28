@@ -164,3 +164,18 @@ describe("chat:error names the send it refuses", () => {
     assert.deepEqual(refused.args, ["Message is empty"]);
   });
 });
+
+describe("chat:send replying to a message", () => {
+  it("keeps an ordinary id and drops one no message can have", async () => {
+    const { ctx, emitted } = makeContext();
+    const accessToken = await member();
+    const send = registerChatHandlers(ctx)["chat:send"];
+    await send({ conversationId: "general", accessToken, text: "first", nonce: "reply-ok", replyToMessageId: "message-1" });
+    await send({ conversationId: "general", accessToken, text: "second", nonce: "reply-long", replyToMessageId: "m".repeat(129) });
+
+    const replies = emitted
+      .filter((e) => e.event === "chat:new")
+      .map((e) => (e.args[0] as { reply_to_message_id: string | null }).reply_to_message_id);
+    assert.deepEqual(replies, ["message-1", null]);
+  });
+});

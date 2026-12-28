@@ -108,4 +108,27 @@ describe("typing carries the thread it is happening in", () => {
       .map((e) => e.payload.threadId);
     assert.deepEqual(stops, ["thread-7"], "the channel was stopped along with the thread");
   });
+
+  it("ignores a thread id that can't be one", async () => {
+    const { ctx, emitted } = makeContext();
+    await seat(ctx);
+    const handlers = registerTypingHandlers(ctx);
+
+    for (const threadId of ["t".repeat(129), { id: "thread-7" }]) {
+      await handlers["chat:typing"]({ conversationId: "general", threadId });
+      await handlers["chat:stop_typing"]({ conversationId: "general", threadId });
+    }
+
+    assert.deepEqual(emitted, []);
+  });
+
+  it("limits stops the way it limits starts", async () => {
+    const { ctx, emitted } = makeContext();
+    await seat(ctx);
+    const handlers = registerTypingHandlers(ctx);
+
+    for (let i = 0; i < 50; i++) await handlers["chat:stop_typing"]({ conversationId: "general" });
+
+    assert.ok(emitted.length >= 25 && emitted.length <= 32, `${emitted.length} stops went out`);
+  });
 });
