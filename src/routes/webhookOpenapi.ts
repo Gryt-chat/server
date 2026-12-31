@@ -72,7 +72,7 @@ export function buildWebhookOpenApi(): Json {
       version: "1",
       description:
         "Post messages into a Gryt channel from anywhere that can send an HTTP request, and manage the webhooks that do it. Every path is relative to your Gryt server.",
-      license: { name: "AGPL-3.0-or-later", identifier: "AGPL-3.0-or-later" },
+      license: { name: "PolyForm Noncommercial 1.0.0", identifier: "PolyForm-Noncommercial-1.0.0" },
     },
     servers: [{ url: "https://{server}", variables: { server: { default: "gryt.example.com", description: "Your Gryt server's address." } } }],
     components: {
