@@ -25,6 +25,7 @@ export function emojiUpload(fields: multer.Field[]) {
 export const EMOJI_NAME_RE = /^[A-Za-z0-9_]{2,32}$/;
 // SVG is deliberately absent: validateImage refuses it, so unpacking one only
 // produced an entry that failed a step later.
+export const OUTBOUND_TIMEOUT_MS = 10_000;
 export const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|avif)$/i;
 export const ZIP_MIME_RE = /^application\/(zip|x-zip|x-zip-compressed)$/;
 

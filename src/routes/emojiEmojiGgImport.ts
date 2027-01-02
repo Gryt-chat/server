@@ -5,6 +5,7 @@
 import type { Router, Request, Response, NextFunction } from "express";
 
 import { DEFAULT_EMOJI_MAX_BYTES, getServerConfig } from "../db";
+import { OUTBOUND_TIMEOUT_MS } from "./emojiShared";
 
 const BASE = "https://emoji.gg";
 
@@ -68,7 +69,7 @@ function decodeEntities(value: string): string {
 }
 
 async function fetchPage(url: string): Promise<string | null> {
-  const resp = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" } });
+  const resp = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" }, signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
   if (!resp.ok) return null;
   return resp.text();
 }
@@ -294,7 +295,7 @@ export function registerEmojiGgRoutes(router: Router): void {
           const cfg = await getServerConfig().catch(() => null);
           const maxEmojiBytes = cfg?.emoji_max_bytes ?? DEFAULT_EMOJI_MAX_BYTES;
 
-          const cdnResp = await fetch(url, { headers: { "User-Agent": UA, Accept: "*/*" } });
+          const cdnResp = await fetch(url, { headers: { "User-Agent": UA, Accept: "*/*" }, signal: AbortSignal.timeout(OUTBOUND_TIMEOUT_MS) });
           if (!cdnResp.ok) {
             res.status(cdnResp.status).json({
               error: "emojigg_cdn_fetch_failed",
